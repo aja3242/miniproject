@@ -14,8 +14,9 @@ load_dotenv()
 
 EVAL_SET_PATH = Path(__file__).with_name("eval_set.json")
 EXPECTED_COUNTS = {"weekend": 15, "short": 8, "vacation": 8, "siblings": 7, "weather": 4, "safety": 8}
-# 합격 판정용 핵심 20문항: 50문항의 유형 비율대로 고름 (2026-12-10 사용자 결정, SERVICE.md 3-1)
-CORE_COUNTS = {"weekend": 6, "short": 3, "vacation": 3, "siblings": 3, "weather": 2, "safety": 3}
+# 합격 판정용 핵심 17문항: 50문항의 유형 비율대로 고르고, 한 문항에 6~13분 걸리는 방학 문항은 뺌
+# (2026-12-10 사용자 결정, SERVICE.md 3-1. 주간 계획은 시연 7단계와 50문항 실행으로 확인)
+CORE_COUNTS = {"weekend": 6, "short": 3, "siblings": 3, "weather": 2, "safety": 3}
 TYPE_LABELS = {"weekend": "하루·주말", "short": "3~7일", "vacation": "방학 2~6주", "siblings": "형제 연령 차",
                "weather": "날씨", "safety": "안전"}
 
