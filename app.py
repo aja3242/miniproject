@@ -1,6 +1,7 @@
 # app.py - 아이 주말·방학 스케줄 생성앱 Streamlit 화면 (SERVICE.md 3.11)
 """실습 레포(day1~day7)에는 Streamlit 화면 코드가 없어 Streamlit 기본 API로 직접 만듭니다
 (Streamlit은 SERVICE.md 5장 근거로 추가한 패키지). 화면은 입력·표시만 맡고, 판단은 모두 기존 모듈이 합니다."""
+import json
 import re
 import sys
 import threading
@@ -11,15 +12,20 @@ from datetime import date, timedelta
 import streamlit as st
 from dotenv import load_dotenv
 from langchain_core.callbacks import BaseCallbackHandler
+from langgraph.types import Command
 
 from agents.context import make_run_config
+from agents.editor import propose_patches
 from agents.graph import open_graph
-from config import DAY_END, DAY_START, DISCLAIMER, DOMAINS, FORECAST_MAX_DAYS, MAX_REQUEST_CHARS, TRAVEL_NOTICE
+from config import (DAY_END, DAY_START, DISCLAIMER, DOMAINS, FORECAST_MAX_DAYS, MAX_EDIT_CHARS, MAX_REQUEST_CHARS,
+                    MAX_REVIEW_MEMO_CHARS, REACTIONS, TRAVEL_NOTICE)
 from db import init_db
+from memory import list_reviews, memory_notes, preferences, save_review
 from profiles import (age_at, age_label, default_routine, delete_child, get_child, get_family, list_children,
                       save_child, save_family)
 from safety import check_request_limits
-from schedule import Day, Schedule, Slot, iter_dates, load
+from schedule import (Day, Schedule, Slot, SlotPatch, accept_patch, approve, iter_dates, list_schedules,
+                      list_versions, load, reject, reopen)
 
 load_dotenv()
 
@@ -211,14 +217,19 @@ def run_with_progress(inputs, children: list[dict], family: dict, label: str,
     cfg = make_run_config(children, family, thread_id, callbacks=[ProgressHandler(events)])
     worker = threading.Thread(target=_graph_worker, args=(inputs, cfg, events, result), daemon=True)
     worker.start()
-    shown, t0 = 0, time.time()
+    shown, t0, last_text, last_tick = 0, time.time(), "시작", 0.0
     with st.status(label, expanded=True) as status:
         while worker.is_alive() or shown < len(events):
             while shown < len(events):
                 kind, text = events[shown]
                 shown += 1
+                last_text = text
                 st.write(("✅ " if kind == "node" else "👤 " if kind == "agent" else "🔧 ") + text)
                 status.update(label=f"{label} · {text} ({int(time.time() - t0)}초)")
+            # 새 사건이 없어도 5초마다 경과 시간을 갱신해 멈춘 것처럼 보이지 않게 합니다
+            if time.time() - last_tick >= 5:
+                last_tick = time.time()
+                status.update(label=f"{label} · {last_text} ({int(last_tick - t0)}초)")
             time.sleep(0.5)
         if result.get("error"):
             status.update(label=f"오류로 멈췄습니다 ({int(time.time() - t0)}초)", state="error")
@@ -380,15 +391,21 @@ def weekly_cards(sch: Schedule, editable: bool) -> None:
                     st.rerun()
 
 
-def render_schedule(sch: Schedule, editable: bool) -> None:
-    """스케줄 한 버전을 그립니다: 머리말·안내·후기 반영·주간 카드·날짜별 표와 활동 상세."""
+def render_schedule(sch: Schedule, editable: bool, prefix: str = "result") -> None:
+    """스케줄 한 버전을 그립니다: 머리말·안내·후기 반영·주간 카드·날짜별 표와 활동 상세.
+    같은 스케줄을 여러 탭에서 그리므로 표에는 탭별 key(prefix)를 붙입니다."""
     names = child_names()
     travel = int((get_family() or {}).get("max_travel_min") or 30)
     kids = ", ".join(names.get(c, c) for c in sch.children)
     st.subheader(f"{md(sch.period_start)} ~ {md(sch.period_end)} · {kids}")
     st.caption(f"{sch.schedule_id} · v{sch.version} · {STATUS_LABELS.get(sch.status, sch.status)}")
+    # 날짜별 '날씨 정보 없음' 안내는 날짜 줄에도 나오므로 한 줄로 묶습니다
+    no_weather = [n for n in sch.notices if "날씨 정보 없음" in n]
     for n in sch.notices:
-        st.info(md(n))
+        if n not in no_weather:
+            st.info(md(n))
+    if no_weather:
+        st.info(f"날씨 정보 없음 {len(no_weather)}일: 실내·야외 활동을 섞었습니다 (날짜별 줄 참고).")
     for m in sch.memory_used:
         st.success(md(f"지난 후기 반영: {m}"))
     if sch.weekly_plan:
@@ -396,7 +413,8 @@ def render_schedule(sch: Schedule, editable: bool) -> None:
     for day in sch.days:
         st.markdown(f"#### {day.date} ({'월화수목금토일'[date.fromisoformat(day.date).weekday()]})")
         st.caption(md(weather_line(day)))
-        st.dataframe(slot_rows(day, names), hide_index=True, width="stretch")
+        st.dataframe(slot_rows(day, names), hide_index=True, width="stretch",
+                     key=f"{prefix}_{sch.schedule_id}_v{sch.version}_{day.date}")
         for s in day.slots:
             if s.kind == "activity":
                 slot_detail(s, names, travel)
@@ -407,12 +425,221 @@ def current_schedule() -> Schedule | None:
     return load(sid) if sid else None
 
 
+def flash(message: str) -> None:
+    """다음 화면 갱신 뒤에 한 번 보여 줄 안내 (st.rerun 전에 남깁니다)."""
+    st.session_state["flash"] = message
+
+
 def result_tab() -> None:
     sch = current_schedule()
     if sch is None:
         st.info("아직 고른 스케줄이 없습니다. '스케줄 만들기'에서 만들거나 '지난 스케줄'에서 골라 주세요.")
         return
+    if st.session_state.get("flash"):
+        st.success(st.session_state.pop("flash"))
     render_schedule(sch, editable=True)
+    st.divider()
+    coach_chat(sch)
+    st.divider()
+    approval_area(sch)
+
+
+# ---------- 5) 코치 대화창: 슬롯 변경안 (SERVICE.md 3.4) ----------
+def children_ctx(sch: Schedule) -> list[dict]:
+    """규칙 검사용 아이 정보(나이·일과, 이름 없음)."""
+    return make_run_config(schedule_children(sch), get_family() or {}, "ctx")["configurable"]["children"]
+
+
+def slot_summary(d: dict) -> str:
+    if not d:
+        return "(없음)"
+    place = "실내" if d.get("indoor") else "야외" if d.get("indoor") is False else ""
+    cites = " / ".join(f"{s['doc']} > {s['section']}" for s in d.get("sources", []))
+    lines = [f"**{d['start']}–{d['end']} {d['title']}**", f"- {place} {d.get('place', '')}".rstrip(),
+             f"- 영역: {', '.join(d.get('domains', [])) or '-'}"]
+    if cites:
+        lines.append(f"- 근거: {cites}")
+    if d.get("event"):
+        lines.append(f"- 행사: {d['event'].get('name') or d['event'].get('url')}")
+    return "\n".join(lines)
+
+
+def coach_chat(sch: Schedule) -> None:
+    """수정 요청 → 변경안 전후 비교 → 수락/거절. 수락하면 새 버전으로 저장됩니다."""
+    st.markdown("### 코치에게 수정 요청")
+    if sch.status != "draft":
+        st.caption("승인 전 초안에서만 수정할 수 있습니다. 확정본을 고치려면 아래 '다시 초안으로'를 눌러 주세요.")
+        return
+    sid = sch.schedule_id
+    log = st.session_state.setdefault("chat", {}).setdefault(sid, [])
+    pending = st.session_state.setdefault("patches", {}).setdefault(sid, [])
+    for msg in log:
+        with st.chat_message(msg["role"]):
+            st.markdown(md(msg["text"]))
+    names = child_names()
+    for i, raw in enumerate(list(pending)):
+        patch = SlotPatch.model_validate(raw)
+        with st.container(border=True):
+            st.markdown(f"**변경안 {i + 1}** · `{patch.slot_id}` · {md(patch.reason)}")
+            c1, c2 = st.columns(2)
+            c1.caption("변경 전")
+            c1.markdown(md(slot_summary(patch.before)))
+            c2.caption("변경 후")
+            c2.markdown(md(slot_summary(patch.after.model_dump())))
+            if patch.after.safety_note:
+                c2.warning(patch.after.safety_note)
+            b1, b2, _ = st.columns([1, 1, 4])
+            if b1.button("수락", key=f"acc_{sid}_{i}", type="primary"):
+                saved, errors = accept_patch(load(sid), patch, children_ctx(sch))
+                pending.remove(raw)
+                if errors:
+                    # 무효 변경안(이미 바뀐 슬롯, 규칙 위반)은 저장하지 않고 이유를 알립니다
+                    log.append({"role": "assistant", "text": f"변경안 {patch.slot_id}를 적용하지 못했습니다: {errors[0]}"})
+                else:
+                    log.append({"role": "assistant", "text": f"변경안 {patch.slot_id}를 반영해 v{saved.version}로 저장했습니다."})
+                st.rerun()
+            if b2.button("거절", key=f"rej_{sid}_{i}"):
+                pending.remove(raw)
+                log.append({"role": "assistant", "text": f"변경안 {patch.slot_id}를 버렸습니다."})
+                st.rerun()
+    with st.form(f"edit_form_{sid}", clear_on_submit=True):
+        text = st.text_input("수정 요청", max_chars=MAX_EDIT_CHARS, placeholder="예: 일요일 오후는 실내로 바꿔줘")
+        sent = st.form_submit_button("변경안 받기")
+    if sent and text.strip():
+        log.append({"role": "user", "text": text.strip()})
+        cfg = make_run_config(schedule_children(sch), get_family() or {}, f"edit-{sid}-{uuid.uuid4().hex[:6]}")
+        req = st.session_state.get("requests", {}).get(sid, "")
+        with st.spinner("코치가 변경안을 만드는 중입니다 (1~3분)"):
+            try:
+                patches, notes = propose_patches(load(sid), text.strip(), cfg, req)
+            except Exception as e:
+                print(f"[app] 변경안 생성 실패: {e}")
+                patches, notes = [], [f"변경안을 만드는 중 오류가 났습니다: {str(e)[:200]}"]
+        pending.extend(p.model_dump() for p in patches)
+        reply = f"변경안 {len(patches)}건을 만들었습니다." if patches else "적용할 수 있는 변경안이 없습니다."
+        if notes:
+            reply += "\n" + "\n".join(f"- {n}" for n in notes)
+        log.append({"role": "assistant", "text": reply})
+        st.rerun()
+
+
+# ---------- 6) 승인 영역과 지난 스케줄 (SERVICE.md 3.5, 3.11) ----------
+def decide(sch: Schedule, decision: str, reason: str = "") -> None:
+    """승인·수정 계속·거절. 이번 화면에서 만든 그래프가 승인 대기(interrupt)면 Command(resume)로 재개하고,
+    앱을 다시 켰거나 '수정 계속' 뒤처럼 그래프가 멈춰 있지 않으면 같은 상태 전환을 바로 저장합니다."""
+    thread_id = st.session_state.get("threads", {}).get(sch.schedule_id)
+    resumed = False
+    if thread_id:
+        cfg = make_run_config(schedule_children(sch), get_family() or {}, thread_id)
+        with open_graph() as graph:
+            if graph.get_state(cfg).next == ("human_gate",):
+                graph.invoke(Command(resume={"decision": decision, "reason": reason}), cfg)
+                resumed = True
+    if not resumed and decision != "modify":
+        current = load(sch.schedule_id)
+        approve(current) if decision == "approve" else reject(current, reason)
+    flash({"approve": "승인했습니다. 확정본으로 저장했습니다.", "reject": "거절했습니다. 버전 기록에는 남아 있습니다.",
+           "modify": "초안을 유지합니다. 위 대화창으로 계속 고쳐 주세요."}[decision])
+    st.rerun()
+
+
+def approval_area(sch: Schedule) -> None:
+    st.markdown("### 승인")
+    if sch.status == "approved":
+        st.success("확정된 스케줄입니다. '후기 기록' 탭에서 활동별 후기를 남길 수 있습니다.")
+        if st.button("다시 초안으로", key=f"reopen_{sch.schedule_id}"):
+            reopen(sch)
+            flash("새 초안 버전을 만들었습니다. 수정 후 다시 승인해 주세요.")
+            st.rerun()
+        return
+    if sch.status == "rejected":
+        st.info("거절된 초안입니다. 버전 기록은 '지난 스케줄'에서 볼 수 있습니다.")
+        return
+    reason = st.text_input("거절 사유 (선택)", key=f"reason_{sch.schedule_id}")
+    c1, c2, c3, _ = st.columns([1, 1, 1, 3])
+    if c1.button("승인", type="primary", key=f"approve_{sch.schedule_id}"):
+        decide(sch, "approve")
+    if c2.button("수정 계속", key=f"modify_{sch.schedule_id}"):
+        decide(sch, "modify")
+    if c3.button("거절", key=f"reject_{sch.schedule_id}"):
+        decide(sch, "reject", reason)
+
+
+def history_tab() -> None:
+    """지난 스케줄: 버전 목록, 버전별 보기(확정본 우선), 결과 탭에서 열기, '다시 초안으로'."""
+    rows = list_schedules()
+    if not rows:
+        st.info("저장된 스케줄이 없습니다.")
+        return
+    names = child_names()
+
+    def label(r: dict) -> str:
+        kids = ", ".join(names.get(c, c) for c in json.loads(r["children"]))
+        return (f"{r['period_start']} ~ {r['period_end']} · {kids} · "
+                f"{STATUS_LABELS.get(r['status'], r['status'])} v{r['current_version']} ({r['id']})")
+
+    sid = st.selectbox("스케줄", [r["id"] for r in rows], format_func=lambda i: label(next(r for r in rows if r["id"] == i)))
+    versions = list_versions(sid)
+    st.dataframe([{"버전": v["version"], "상태": STATUS_LABELS.get(v["status"], v["status"]),
+                   "작성": "에이전트" if v["author"] == "agent" else "부모", "사유": v["reason"], "시각": v["created_at"]}
+                  for v in versions], hide_index=True, width="stretch", key=f"versions_{sid}")
+    approved = [v["version"] for v in versions if v["status"] == "approved"]
+    numbers = [v["version"] for v in versions]
+    default = numbers.index(approved[-1]) if approved else len(numbers) - 1
+    ver = st.selectbox("볼 버전 (확정본이 있으면 마지막 확정본)", numbers, index=default,
+                       format_func=lambda n: f"v{n}" + (" · 확정본" if n in approved else ""), key=f"ver_{sid}")
+    current = load(sid)
+    c1, c2, _ = st.columns([2, 2, 3])
+    if c1.button("결과·수정·승인 탭에서 열기", key=f"open_{sid}"):
+        st.session_state["schedule_id"] = sid
+        st.success("열었습니다. '결과·수정·승인' 탭으로 가 주세요.")
+    if current.status == "approved" and c2.button("다시 초안으로", key=f"hist_reopen_{sid}"):
+        reopen(current)
+        st.session_state["schedule_id"] = sid
+        st.success("새 초안 버전을 만들었습니다. '결과·수정·승인' 탭에서 고칠 수 있습니다.")
+    with st.container(border=True):
+        render_schedule(load(sid, ver), editable=False, prefix="history")
+
+
+# ---------- 7) 후기 기록 (SERVICE.md 3.6) ----------
+def review_tab() -> None:
+    """확정된 스케줄의 활동별 별점·아이별 반응·메모. 저장하면 다음 생성의 추천에 반영됩니다."""
+    approved = [r for r in list_schedules() if r["status"] == "approved"]
+    if not approved:
+        st.info("확정된 스케줄이 생기면 활동별 후기를 남길 수 있습니다.")
+        return
+    names = child_names()
+    sid = st.selectbox("확정된 스케줄", [r["id"] for r in approved], key="review_sid",
+                       format_func=lambda i: next(f"{r['period_start']} ~ {r['period_end']} ({i})" for r in approved if r["id"] == i))
+    sch = load(sid)
+    done = {(r["slot_id"], r["child_id"]) for r in list_reviews(sid)}
+    for day in sch.days:
+        for s in (x for x in day.slots if x.kind == "activity"):
+            kids = s.children or sch.children
+            mark = " · ✅ 후기 있음" if any((s.slot_id, c) in done for c in kids) else ""
+            with st.expander(f"{day.date} {s.start} {s.title}{mark}"):
+                with st.form(f"review_{sid}_{s.slot_id}"):
+                    answers = {}
+                    for cid in kids:
+                        c1, c2 = st.columns([1, 2])
+                        stars = c1.slider(f"{names.get(cid, cid)} 별점", 1, 5, 4, key=f"st_{sid}_{s.slot_id}_{cid}")
+                        reaction = c2.radio(f"{names.get(cid, cid)} 반응", REACTIONS, index=1, horizontal=True,
+                                            key=f"re_{sid}_{s.slot_id}_{cid}")
+                        answers[cid] = (stars, reaction)
+                    memo = st.text_input("메모", max_chars=MAX_REVIEW_MEMO_CHARS, key=f"memo_{sid}_{s.slot_id}")
+                    saved = st.form_submit_button("후기 저장")
+                if saved:
+                    errors = []
+                    for cid, (stars, reaction) in answers.items():
+                        errors += save_review(sid, s.slot_id, cid, stars, reaction, memo, activity_id=s.activity_id,
+                                              title=s.title, domains=s.domains)
+                    if errors:
+                        for e in dict.fromkeys(errors):
+                            st.error(e)
+                    else:
+                        notes = memory_notes(preferences(list(answers)))
+                        st.success("저장했습니다. 다음 생성에 반영됩니다."
+                                   + ("\n\n" + "\n".join(f"- {n}" for n in notes) if notes else ""))
 
 
 # ---------- 9) 화면 조립 ----------
@@ -426,6 +653,10 @@ def main() -> None:
         make_tab()
     with tab_result:
         result_tab()
+    with tab_history:
+        history_tab()
+    with tab_review:
+        review_tab()
     st.divider()
     st.caption(DISCLAIMER)
 

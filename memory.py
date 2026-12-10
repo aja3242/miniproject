@@ -1,12 +1,12 @@
 # memory.py - 활동 후기 저장(app.sqlite 원본 + SqliteStore 장기 기억)과 다음 추천 반영 규칙
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import date, timedelta
 
 from langgraph.store.sqlite import SqliteStore
 
 from config import (APP_DB_PATH, STORE_DB_PATH, REACTIONS, REVIEW_LIKE_MIN_STARS,
                     REVIEW_DISLIKE_MAX_STARS, DISLIKE_EXCLUDE_DAYS, MAX_REVIEW_MEMO_CHARS)
-from db import transaction
+from db import connect, transaction
 
 
 # ---------- 1) Store 열기 (day7 long_term_memory.py의 store.put/get/search) ----------
@@ -66,6 +66,14 @@ def save_review(schedule_id: str, slot_id: str, child_id: str, stars: int, react
     except Exception as e:
         print(f"[memory] Store 저장 실패, app.sqlite 원본만 저장됨: {e}")
     return []
+
+
+def list_reviews(schedule_id: str, path: str = APP_DB_PATH) -> list[dict]:
+    """스케줄에 남긴 후기 원본 목록 (화면의 '후기 있음' 표시용)."""
+    with closing(connect(path)) as conn:
+        rows = conn.execute("SELECT slot_id, child_id, stars, reaction, memo, created_at FROM reviews "
+                            "WHERE schedule_id = ? ORDER BY id", (schedule_id,)).fetchall()
+    return [dict(r) for r in rows]
 
 
 # ---------- 3) 추천 반영 규칙 (SERVICE.md 3.6) ----------
