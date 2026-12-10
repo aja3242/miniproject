@@ -141,8 +141,9 @@ def memory_prompt(prefs: dict) -> str:
 
 def memory_notes(prefs: dict) -> list[str]:
     """결과 화면에 보여 줄 '지난 후기 반영' 문구."""
-    notes = [f"지난 후기 반영: {with_object_particle(r['title'])} 좋아해서 비슷한 활동을 넣었어요"
-             for r in prefs["liked"][:3]]
+    # 같은 활동에 후기가 여러 번 있으면 한 번만 적습니다
+    titles = list(dict.fromkeys(r["title"] for r in prefs["liked"]))[:3]
+    notes = [f"지난 후기 반영: {with_object_particle(t)} 좋아해서 비슷한 활동을 넣었어요" for t in titles]
     if prefs["excluded_ids"]:
         notes.append(f"지난 후기 반영: 아이가 싫어한 활동({', '.join(prefs['excluded_titles'])})은 "
                      f"{DISLIKE_EXCLUDE_DAYS}일 동안 빼요")

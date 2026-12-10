@@ -114,15 +114,17 @@ def get_child_memory(config: RunnableConfig = None) -> str:
 # ---------- 5) 시간표 검사 ----------
 @tool
 def validate_timetable(schedule_json: str, config: RunnableConfig = None) -> str:
-    """작성한 시간표 JSON(Schedule 구조)을 규칙으로 검사한다: 30분 단위, 활동 길이, 겹침, 식사·낮잠 침범,
-    연령 부적합 활동, 출처 없는 행사. 시간표를 확정하기 전에 반드시 쓰고, 문제가 있으면 고친 뒤 다시 검사한다."""
+    """작성한 배치 JSON(짧은 형식)을 규칙으로 검사한다: 30분 단위, 활동 길이, 겹침, 식사·낮잠 침범,
+    연령 부적합 활동, 없는 활동 카드, 출처 없는 행사. 시간표를 확정하기 전에 반드시 쓰고, 문제가 있으면 고친 뒤 다시 검사한다."""
     from pydantic import ValidationError
+    from draft import expand_draft
     from safety import check_schedule
     from schedule import Schedule, validate_schedule
     children = _ctx(config).get("children", [])
     try:
-        schedule = Schedule.model_validate(json.loads(schedule_json))
-    except (json.JSONDecodeError, ValidationError) as e:
+        # 짧은 형식을 활동 카드·고정 일과로 채운 뒤 검사합니다 (SERVICE.md 3.9)
+        schedule = Schedule.model_validate(expand_draft(json.loads(schedule_json), children))
+    except (json.JSONDecodeError, ValidationError, TypeError, KeyError, AttributeError) as e:
         return f"시간표 JSON 형식 오류: {str(e)[:300]}"
     errors = validate_schedule(schedule, children)
     errors += [f"{v.day} '{v.title}': {v.reason}" for v in check_schedule(schedule, {c['child_id']: c['age'] for c in children})]

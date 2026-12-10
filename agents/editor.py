@@ -13,16 +13,25 @@ from agents.recorder import ToolRecorder
 from agents.supervisor import make_supervisor, last_agent_text
 from config import MAX_EDIT_CHARS
 from safety import input_guard, refusal_message, check_text_limit, check_slot, weather_issue
+from draft import expand_slot
 from schedule import Schedule, Slot, SlotPatch, make_patch, apply_patch, find_slot
 
 load_dotenv()
 
 PATCH_FORMAT = (
-    "[수정 모드 출력 형식]\n"
-    "- 바꿀 슬롯만 고른다. 고정 일과(fixed=true)는 바꾸지 않는다. slot_id와 시각 범위는 되도록 그대로 둔다.\n"
-    "- validate_timetable은 현재 시간표에 변경을 적용한 전체 JSON으로 검사한다.\n"
-    "- 마지막 답에는 아래 모양의 JSON만 ```json 코드 블록 하나로 낸다.\n"
-    '{"patches": [{"slot_id": "d2_s03", "after": {슬롯 전체 JSON, slot_id 같게}, "reason": "바꾼 이유 한 문장"}]}'
+    "[수정 모드 출력 형식]
+"
+    "- 바꿀 슬롯만 고른다. 고정 일과(fixed=true)는 바꾸지 않는다. slot_id와 시각 범위는 되도록 그대로 둔다.
+"
+    "- validate_timetable은 부르지 않는다 (변경안은 프로그램이 시간·안전·인용 규칙으로 검사한다).
+"
+    "- after는 짧은 형식으로 적는다: 활동 카드면 start·end·activity_id·children·roles(형제 공동일 때)·extra_question(선택), "
+    "행사면 start·end·title·indoor·place·event. 제목·출처·부모 가이드는 프로그램이 활동 카드에서 채운다.
+"
+    "- 마지막 답에는 아래 모양의 JSON만 ```json 코드 블록 하나로 낸다.
+"
+    '{"patches": [{"slot_id": "d2_s03", "after": {"start": "15:00", "end": "16:00", "activity_id": "act_015"}, '
+    '"reason": "바꾼 이유 한 문장"}]}'
 )
 
 
@@ -60,7 +69,8 @@ def propose_patches(schedule: Schedule, edit_request: str, config: RunnableConfi
     patches, notes = [], []
     for item in data.get("patches", []):
         try:
-            after = Slot.model_validate({**item["after"], "slot_id": item["slot_id"]})
+            # 짧은 형식의 변경 후 슬롯을 활동 카드 정보로 채웁니다 (SERVICE.md 3.9)
+            after = Slot.model_validate({**expand_slot(item["after"], ages), "slot_id": item["slot_id"]})
         except Exception as e:
             notes.append(f"{item.get('slot_id', '?')}: 변경안 형식 오류 ({str(e)[:80]})")
             continue

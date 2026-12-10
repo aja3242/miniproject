@@ -20,6 +20,8 @@ class ToolRecorder(BaseCallbackHandler):
         self.cites: set[str] = set()
         # 링크별 검색 결과 제목·요약: 시간표의 행사 이름·날짜가 실제 검색 내용에 있는지 검사할 때 씁니다
         self.event_texts: dict[str, str] = {}
+        # 일정 편성 담당이 validate_timetable에 넣은 배치 JSON (마지막 답에 JSON을 다시 쓰지 않게 여기서 가져옴)
+        self.timetables: list[str] = []
 
     @property
     def event_urls(self) -> set[str]:
@@ -31,6 +33,9 @@ class ToolRecorder(BaseCallbackHandler):
             self.agents.append(name[len("transfer_to_"):])
         elif name and not name.startswith("transfer_back"):
             self.tools.append(name)
+        if name == "validate_timetable":
+            inputs = kwargs.get("inputs") or {}
+            self.timetables.append(inputs.get("schedule_json") or input_str)
 
     def on_tool_end(self, output, **kwargs):
         text = str(getattr(output, "content", output))

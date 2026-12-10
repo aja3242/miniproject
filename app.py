@@ -167,7 +167,7 @@ NODE_LABELS = {
     "input_guard": "입력 확인", "memory": "지난 후기 읽기", "planner": "주간 테마 계획",
     "research_and_compose": "조사·활동 고르기·시간표 짜기", "to_schedule": "시간표 정리·날씨 붙이기",
     "rule_check": "규칙 검사(시간·안전·근거)", "fix": "규칙 위반 고쳐 다시 짜기", "enforce": "안전·안내 문구 붙이기",
-    "save_draft": "초안 저장", "human_gate": "승인 처리",
+    "save_draft": "초안 저장", "human_gate": "승인 처리", "failed": "시간표를 만들지 못함",
 }
 AGENT_LABELS = {"scout": "장소·날씨 담당", "coach": "발달·교육 코치", "composer": "일정 편성 담당"}
 TOOL_LABELS = {
@@ -244,7 +244,8 @@ def remember_schedule(result: dict, request: str) -> str | None:
         st.error(f"만드는 중 오류가 났습니다: {result['error'][:300]}")
         return None
     values = result.get("values", {})
-    if values.get("blocked"):
+    if values.get("blocked") or values.get("failed"):
+        # 차단(가드레일)과 실패(활동이 하나도 없어 저장 안 함)는 스케줄 없이 안내만 합니다
         last = values.get("messages", [])[-1:]
         st.warning(last[0].content if last else "요청을 처리할 수 없습니다.")
         return None
@@ -407,7 +408,7 @@ def render_schedule(sch: Schedule, editable: bool, prefix: str = "result") -> No
     if no_weather:
         st.info(f"날씨 정보 없음 {len(no_weather)}일: 실내·야외 활동을 섞었습니다 (날짜별 줄 참고).")
     for m in sch.memory_used:
-        st.success(md(f"지난 후기 반영: {m}"))
+        st.success(md(m))   # 문구에 이미 '지난 후기 반영:'이 들어 있습니다
     if sch.weekly_plan:
         weekly_cards(sch, editable)
     for day in sch.days:

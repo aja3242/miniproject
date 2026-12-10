@@ -223,7 +223,10 @@ def enforce_schedule(schedule: Schedule, ages: dict[str, int]) -> tuple[Schedule
                 continue
             if notices:
                 existing = [n for n in slot.safety_note.split(" / ") if n]
-                slot.safety_note = " / ".join(dict.fromkeys(existing + notices))
+                merged = list(dict.fromkeys(existing + notices))
+                # '보호자 감독 필수'와 '보호자 감독 필수: 자세한 문구'가 함께 있으면 자세한 쪽만 남깁니다
+                slot.safety_note = " / ".join(n for n in merged
+                                              if not any(o != n and o.startswith(n) for o in merged))
             if slot.event and not slot.event.notice:
                 slot.event.notice = EVENT_NOTICE
             kept.append(slot)

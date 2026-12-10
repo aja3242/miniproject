@@ -18,6 +18,7 @@ from langgraph.graph.message import add_messages
 from langgraph.store.base import BaseStore
 from langgraph.types import interrupt
 
+from agents.coach import make_coach
 from agents.composer import make_composer
 from agents.context import request_context
 from agents.planner import make_weekly_plan, replan_weeks
@@ -28,6 +29,7 @@ from config import (CHECKPOINT_DB_PATH, STORE_DB_PATH, DETAIL_THRESHOLD_DAYS, MA
                     EVENT_REQUEST_WORDS)
 from memory import preferences, memory_prompt, memory_notes
 from safety import input_guard, refusal_message, check_request_limits, check_schedule, enforce_schedule, weather_issue
+from draft import compact_schedule, expand_draft
 from schedule import Schedule, WeeklyTheme, iter_dates, validate_schedule, save_new, save_version, load, approve, reject
 
 load_dotenv()
@@ -58,6 +60,7 @@ class GenState(TypedDict, total=False):
     violations: list[str]
     attempts: int
     decision: dict
+    failed: bool                     # 활동이 하나도 없어 초안을 저장하지 않음 (SERVICE.md 3.9)
 
 
 # ---------- 2) 공통 도움 함수 ----------
@@ -222,6 +225,20 @@ def planner_node(state: GenState, config: RunnableConfig) -> dict:
     return {"weekly_plan": [w.model_dump() for w in plan], "work_start": target.start, "work_end": target.end}
 
 
+CARD_ID = re.compile(r"act_\d{3}")
+
+
+def _last_ai_text(messages: list) -> str:
+    """에이전트 실행 결과에서 마지막 AI 답 텍스트."""
+    return next((get_text(m) for m in reversed(messages) if getattr(m, "type", "") == "ai" and get_text(m)), "")
+
+
+def _draft_json(rec: ToolRecorder, since: int, answer: str) -> str:
+    """composer가 마지막으로 validate_timetable에 넣은 배치 JSON. 검사를 안 불렀으면 답 텍스트를 씁니다.
+    composer는 마지막 답에 JSON을 다시 쓰지 않습니다 (출력 토큰 절약, SERVICE.md 3.9)."""
+    return rec.timetables[-1] if len(rec.timetables) > since else answer
+
+
 def research_node(state: GenState, config: RunnableConfig) -> dict:
     """Supervisor(장소·날씨 → 발달 코치 → 일정 편성)로 작업 구간의 시간표 초안을 만듭니다."""
     theme = ""
@@ -236,11 +253,28 @@ def research_node(state: GenState, config: RunnableConfig) -> dict:
                                                 _with_recorder(config, rec, state.get("excluded_ids", [])))
     # 재생성 때 composer가 볼 수 있게 요청 맥락과 앞 담당 보고를 텍스트로 남깁니다
     # (Supervisor 메시지 기록을 그대로 넘기면 composer가 코치 보고를 찾지 못한 사례가 있었음)
-    reports = (f"{ctx}\n\n[장소·날씨 담당 보고]\n{last_agent_text(result['messages'], 'scout')}\n\n"
-               f"[발달 코치 후보]\n{last_agent_text(result['messages'], 'coach')}")
+    scout_text = last_agent_text(result["messages"], "scout")
+    coach_text = last_agent_text(result["messages"], "coach")
+    draft_text = _draft_json(rec, 0, last_agent_text(result["messages"], "composer"))
+    if not CARD_ID.search(coach_text):
+        # 코치가 '위 9개 후보'처럼 앞 메시지를 가리키고 끝나면 composer가 후보를 받지 못합니다 (SERVICE.md 3.9).
+        # 코치에게 후보 전체를 한 답에 다시 적게 하고, 그 보고로 composer를 다시 부릅니다
+        print("[research] 코치 마지막 답에 활동 카드 id가 없어 후보 전체를 다시 요청합니다")
+        retry = make_coach().invoke(
+            {"messages": [HumanMessage(f"{ctx}\n\n[장소·날씨 담당 보고]\n{scout_text}\n\n"
+                                       "활동 후보 전체를 이 답 하나에 빠짐없이 적어라. 앞 메시지를 가리키지 말라.")]},
+            _with_recorder(config, rec, state.get("excluded_ids", [])))
+        coach_text = _last_ai_text(retry["messages"])
+        draft_text = ""
+    reports = f"{ctx}\n\n[장소·날씨 담당 보고]\n{scout_text}\n\n[발달 코치 후보]\n{coach_text}"
+    if not draft_text:
+        since = len(rec.timetables)
+        composed = make_composer().invoke({"messages": [HumanMessage(reports)]},
+                                          _with_recorder(config, rec, state.get("excluded_ids", [])))
+        draft_text = _draft_json(rec, since, _last_ai_text(composed["messages"]))
     return {
         "research_messages": [reports],
-        "draft_text": last_agent_text(result["messages"], "composer"),
+        "draft_text": draft_text,
         "allowed_cites": sorted(rec.cites),
         "event_urls": sorted(rec.event_urls),
         "event_texts": rec.event_texts,
@@ -255,7 +289,8 @@ def to_schedule_node(state: GenState, config: RunnableConfig) -> dict:
     JSON이 깨졌으면 구조화 출력으로 한 번 더 변환합니다 (day7 with_structured_output)."""
     data = extract_json(state.get("draft_text", ""))
     try:
-        draft = Schedule.model_validate(data) if data else None
+        # composer의 짧은 배치 JSON을 활동 카드·고정 일과로 채웁니다 (SERVICE.md 3.9)
+        draft = Schedule.model_validate(expand_draft(data, _children_ctx(config))) if data else None
     except Exception as e:
         print(f"[to_schedule] JSON 검증 실패, 구조화 출력으로 변환: {e}")
         draft = None
@@ -317,13 +352,15 @@ def rule_check_node(state: GenState, config: RunnableConfig) -> dict:
 def fix_node(state: GenState, config: RunnableConfig) -> dict:
     """규칙 검사 실패 시 재생성: 조사·후보 고르기는 다시 하지 않고 composer에게 위반 사유를 주고 고치게 합니다."""
     rec = ToolRecorder()
-    feedback = ("[규칙 검사 실패] 아래 사유를 고친 전체 시간표 JSON을 다시 내라. 출처는 코치 보고에 있는 것만 쓴다.\n"
+    # 직전 시간표도 짧은 배치 형식으로 보여 줘 입력과 다시 쓰는 양을 줄입니다
+    feedback = ("[규칙 검사 실패] 아래 사유를 고친 배치 JSON 전체를 짧은 형식으로 다시 만들어 검사하라. "
+                "activity_id는 코치 후보에 있는 것만 쓴다.\n"
                 + "\n".join(f"- {v}" for v in state["violations"][:20])
-                + f"\n[직전 시간표]\n{json.dumps(state['schedule'], ensure_ascii=False)}")
+                + f"\n[직전 배치]\n{json.dumps(compact_schedule(state['schedule']), ensure_ascii=False)}")
     result = make_composer().invoke({"messages": [HumanMessage(state["research_messages"][0] + "\n\n" + feedback)]},
                                     _with_recorder(config, rec, state.get("excluded_ids", [])))
-    text = next((get_text(m) for m in reversed(result["messages"]) if getattr(m, "type", "") == "ai" and get_text(m)), "")
-    return {"draft_text": text, "attempts": state.get("attempts", 0) + 1}
+    return {"draft_text": _draft_json(rec, 0, _last_ai_text(result["messages"])),
+            "attempts": state.get("attempts", 0) + 1}
 
 
 def enforce_node(state: GenState, config: RunnableConfig) -> dict:
@@ -400,6 +437,19 @@ def after_guard(state: GenState) -> str:
     return "end" if state.get("blocked") else "memory"
 
 
+def after_enforce(state: GenState) -> str:
+    """활동이 하나도 없으면 저장·승인 없이 끝냅니다 (빈 초안 저장 금지, SERVICE.md 3.9)."""
+    days = state["schedule"].get("days", [])
+    has = any(s.get("kind") == "activity" for d in days for s in d.get("slots", []))
+    return "save_draft" if has else "failed"
+
+
+def failed_node(state: GenState) -> dict:
+    print("[graph] 활동이 없는 시간표라 초안을 저장하지 않았습니다")
+    return {"failed": True,
+            "messages": [AIMessage(content="시간표를 만들지 못했습니다. 다시 만들어 주세요.", name="supervisor")]}
+
+
 def after_rule_check(state: GenState) -> str:
     if not state.get("violations"):
         return "enforce"     # 통과해도 감독 문구·행사 문구 부착을 위해 거칩니다
@@ -430,7 +480,9 @@ def build_graph(checkpointer=None, store=None):
     builder.add_edge("to_schedule", "rule_check")
     builder.add_conditional_edges("rule_check", after_rule_check, {"fix": "fix", "enforce": "enforce"})
     builder.add_edge("fix", "to_schedule")
-    builder.add_edge("enforce", "save_draft")
+    builder.add_node("failed", failed_node)
+    builder.add_conditional_edges("enforce", after_enforce, {"save_draft": "save_draft", "failed": "failed"})
+    builder.add_edge("failed", END)
     builder.add_edge("save_draft", "human_gate")
     builder.add_edge("human_gate", END)
     return builder.compile(checkpointer=checkpointer, store=store)
