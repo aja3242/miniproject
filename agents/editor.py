@@ -48,7 +48,10 @@ def propose_patches(schedule: Schedule, edit_request: str, config: RunnableConfi
     rec = ToolRecorder()
     result = make_supervisor("edit").invoke({"messages": [HumanMessage(message)]},
                                             _with_recorder(config, rec, cfg.get("excluded_ids", [])))
-    data = extract_json(last_agent_text(result["messages"], "composer")) or {}
+    composer_text = last_agent_text(result["messages"], "composer")
+    coach_text = last_agent_text(result["messages"], "coach")
+    # Supervisor가 간혹 변경안 JSON을 코치에게 쓰게 하므로 코치 답에서도 찾습니다 (같은 규칙 검사를 거침)
+    data = extract_json(composer_text) or extract_json(coach_text) or {}
 
     # 인용 허용 범위: 이번 수정에서 검색된 섹션 + 기존 시간표에 이미 있던 출처(검증을 통과한 것)
     allowed = set(rec.cites) | {src.cite() for d in schedule.days for s in d.slots for src in s.sources}
@@ -68,7 +71,11 @@ def propose_patches(schedule: Schedule, edit_request: str, config: RunnableConfi
             continue
         patches.append(patch)
     if not patches and not notes:
-        notes.append("바꿀 슬롯을 찾지 못했습니다. 요청을 조금 더 구체적으로 적어 주세요.")
+        # 맞는 활동 카드가 없으면 코치가 이유·대안만 답하고 일정 편성 담당까지 가지 않습니다.
+        # 그 설명을 그대로 보여 줘야 요청이 무시된 것처럼 보이지 않습니다 (SERVICE.md 3.4)
+        explain = "" if data else (composer_text or coach_text)
+        notes.append(explain.strip()[:1500] if explain.strip()
+                     else "바꿀 슬롯을 찾지 못했습니다. 요청을 조금 더 구체적으로 적어 주세요.")
     return patches, notes
 
 

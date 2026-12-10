@@ -518,7 +518,8 @@ def coach_chat(sch: Schedule) -> None:
         pending.extend(p.model_dump() for p in patches)
         reply = f"변경안 {len(patches)}건을 만들었습니다." if patches else "적용할 수 있는 변경안이 없습니다."
         if notes:
-            reply += "\n" + "\n".join(f"- {n}" for n in notes)
+            # 코치 설명은 여러 줄 문단일 수 있어 목록 대신 문단으로 붙입니다
+            reply += "\n\n" + "\n\n".join(notes)
         log.append({"role": "assistant", "text": reply})
         st.rerun()
 
@@ -587,16 +588,22 @@ def history_tab() -> None:
     numbers = [v["version"] for v in versions]
     default = numbers.index(approved[-1]) if approved else len(numbers) - 1
     ver = st.selectbox("볼 버전 (확정본이 있으면 마지막 확정본)", numbers, index=default,
-                       format_func=lambda n: f"v{n}" + (" · 확정본" if n in approved else ""), key=f"ver_{sid}")
+                       format_func=lambda n: f"v{n}" + (" · 확정본" if n in approved else ""),
+                       key=f"ver_{sid}_{len(numbers)}")  # 새 버전이 생기면 기본값(최신·확정본)으로 다시 고릅니다
     current = load(sid)
     c1, c2, _ = st.columns([2, 2, 3])
+    # 결과 탭은 이 탭보다 먼저 그려지므로, 고른 스케줄을 바꾼 뒤에는 화면을 다시 그립니다
+    if st.session_state.get("history_note"):
+        st.success(st.session_state.pop("history_note"))
     if c1.button("결과·수정·승인 탭에서 열기", key=f"open_{sid}"):
         st.session_state["schedule_id"] = sid
-        st.success("열었습니다. '결과·수정·승인' 탭으로 가 주세요.")
+        st.session_state["history_note"] = "열었습니다. '결과·수정·승인' 탭으로 가 주세요."
+        st.rerun()
     if current.status == "approved" and c2.button("다시 초안으로", key=f"hist_reopen_{sid}"):
         reopen(current)
         st.session_state["schedule_id"] = sid
-        st.success("새 초안 버전을 만들었습니다. '결과·수정·승인' 탭에서 고칠 수 있습니다.")
+        st.session_state["history_note"] = "새 초안 버전을 만들었습니다. '결과·수정·승인' 탭에서 고칠 수 있습니다."
+        st.rerun()
     with st.container(border=True):
         render_schedule(load(sid, ver), editable=False, prefix="history")
 
