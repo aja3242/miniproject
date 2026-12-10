@@ -170,9 +170,10 @@ miniproject/
   - 보강 (2026-12-10 리허설 6단계에서 발견, SERVICE.md 3.9): `graph.research_node`에서 코치 마지막 답에 `act_NNN`이 없으면 코치만 한 번 더 호출해 후보 전체를 받고 composer로 시간표 작성 / 규칙 적용 뒤 활동이 0개면 `save_draft`·`human_gate`를 건너뛰고 `failed`로 끝내며 앱은 실패 안내. 완료 확인: 가짜 코치 답('위 9개 후보')으로 재요청 경로가 타는지, 빈 시간표가 저장되지 않는지 LLM 없이 확인한 뒤 6단계 재실행
 - [x] **P7-2 문서 정리**: `README.md`(설치·실행·시연 방법, 한글), SERVICE.md의 (Claude 제안) 값 중 바뀐 것과 결정 기록 갱신
   - 진행 메모 (2026-12-10): README.md 신규(기능·구조·설치(.env 형식만)·실행·시연 7단계·평가·LLM 없는 점검, 속도 개선과 평가 결과 반영). SERVICE.md의 (Claude 제안 → 확정) 값을 config.py와 대조해 바뀐 값 없음 확인, 결정 기록은 2026-12-10 변경까지 반영됨. CLAUDE.md 코드 구조에 짧은 배치 형식(draft.py) 추가
-- [ ] **P7-3 최종 점검**: CLAUDE.md 규칙 준수(실습 함수 차용, 첫 줄 주석, 한글 주석, `if __name__ == "__main__":`), 생성물·`.env`가 버전 관리에서 빠졌는지 확인
+- [x] **P7-3 최종 점검**: CLAUDE.md 규칙 준수(실습 함수 차용, 첫 줄 주석, 한글 주석, `if __name__ == "__main__":`), 생성물·`.env`가 버전 관리에서 빠졌는지 확인
+  - 진행 메모 (2026-12-10): 추적 파일 31개(.py) 점검. `.env`·sqlite·로그·chroma_db·trace·eval/reports·settings.local.json 모두 무시되고 히스토리에 .env 없음, 키 패턴 없음, 커밋 이메일은 noreply만. 첫 줄 주석·한글 주석·모델 ID(Sonnet·Haiku 4.5만)·모듈 최상단 LLM 없음 통과. `__main__` 없던 agents/context.py·agents/recorder.py·eval/local_tracer.py에 LLM 없는 단독 실행 시나리오 추가(실행 확인). 실습 API(ChatBedrockConverse·with_structured_output·create_agent·create_supervisor·StateGraph·interrupt·SqliteSaver·SqliteStore·REFUSAL_MESSAGES·FileTracer·JUDGE_MODEL) 사용 확인, BM25 하이브리드는 명세상 선택이라 미사용. 추가 패키지 4개(streamlit·ddgs·httpx·langchain-tavily)는 SERVICE.md 5장 근거 있음
 
-**진행률**: 42 / 44 완료 (P0 5/5 ✅, P1 6/6 ✅, P2 6/6 ✅, P3 5/5 ✅, P4 8/8 ✅, P5 6/6 ✅, P6 5/5 ✅, P7 1/3). 전체 44개 세부 단계 (P0 5 / P1 6 / P2 6 / P3 5 / P4 8 / P5 6 / P6 5 / P7 3)
+**진행률**: 43 / 44 완료 (P0 5/5 ✅, P1 6/6 ✅, P2 6/6 ✅, P3 5/5 ✅, P4 8/8 ✅, P5 6/6 ✅, P6 5/5 ✅, P7 2/3). 전체 44개 세부 단계 (P0 5 / P1 6 / P2 6 / P3 5 / P4 8 / P5 6 / P6 5 / P7 3)
 
 ## 순서와 의존 관계
 - P0 → P1·P2·P3(서로 독립, 병행 가능) → P4 → P5 → P6 → P7

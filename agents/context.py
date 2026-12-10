@@ -70,3 +70,16 @@ def request_context(request: str, period_start: str, period_end: str, children_c
     lines.append("[고정 일과 슬롯 (바꾸지 말고 그대로 넣을 것)]\n"
                  + json.dumps(fixed_slots_by_day(period_start, period_end, children_ctx), ensure_ascii=False))
     return "\n".join(lines)
+
+
+if __name__ == "__main__":
+    # 교육용 더미 데이터: 이름·생년월이 맥락 문자열에 들어가지 않는지 확인 (LLM 호출 없음)
+    kids = [{"id": "c1", "name": "김바다", "birth_ym": "2018-03", "interests": ["레고"], "goal_domains": ["자연탐구"]},
+            {"id": "c2", "name": "김하늘", "birth_ym": "2023-05", "interests": ["공룡"], "goal_domains": []}]
+    family = {"region": "성남시 분당구", "transport": "자가용", "max_travel_min": 30, "preference": "실내"}
+    cfg = make_run_config(kids, family, "demo", on=date(2026, 12, 10))
+    ctx = request_context("주말에 미술 놀이", "2026-12-12", "2026-12-13",
+                          cfg["configurable"]["children"], cfg["configurable"]["family"])
+    print(ctx[:600], "...")
+    leaked = [v for c in kids for v in (c["name"], c["birth_ym"]) if v in ctx]
+    print("맥락에 개인정보:", leaked or "없음", "/ private 키:", cfg["configurable"]["private"])

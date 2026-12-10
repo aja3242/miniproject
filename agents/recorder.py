@@ -44,3 +44,18 @@ class ToolRecorder(BaseCallbackHandler):
         for title, url, snippet in EVENT_PATTERN.findall(text):
             # 같은 링크가 여러 검색에 나오면 내용을 이어 붙입니다
             self.event_texts[url] = (self.event_texts.get(url, "") + f"\n{title}\n{snippet}").strip()
+
+
+if __name__ == "__main__":
+    # 교육용 더미 데이터: 도구 결과 문자열에서 인용 키·행사 링크·배치 JSON을 모으는지 확인 (LLM 호출 없음)
+    rec = ToolRecorder()
+    rec.on_tool_start({"name": "transfer_to_scout"}, "")
+    rec.on_tool_start({"name": "retrieve_activities"}, "실내 놀이")
+    rec.on_tool_end("[출처: 활동 카드 > act_015 소금 반죽 놀이]\n본문 ...")
+    rec.on_tool_end("<<<검색결과 시작>>>\n- 제목: 성남 어린이 체험전 (12/12~12/20)\n  링크: https://example.com/e1\n"
+                    "  요약: 교육용 더미 행사 요약\n<<<검색결과 끝>>>")
+    rec.on_tool_start({"name": "validate_timetable"}, "", inputs={"schedule_json": '{"days": []}'})
+    print("위임:", rec.agents, "/ 도구:", rec.tools)
+    print("인용 키:", rec.cites)
+    print("행사 링크:", rec.event_urls, "/ 요약:", rec.event_texts)
+    print("배치 JSON:", rec.timetables)

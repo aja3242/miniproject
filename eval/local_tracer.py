@@ -60,3 +60,17 @@ class FileTracer(BaseCallbackHandler):
 
     def on_llm_error(self, error, *, run_id, **kw):
         self._write({"event": "llm_error", "run_id": str(run_id), "error": str(error)})
+
+
+if __name__ == "__main__":
+    # 교육용 더미 데이터: 가짜 도구 호출 한 번을 기록하고 JSONL을 읽어 확인 (LLM 호출 없음, 임시 파일은 지움)
+    import tempfile
+    from uuid import uuid4
+    path = Path(tempfile.gettempdir()) / "trace_demo.jsonl"
+    tracer = FileTracer(str(path), case_id="q00")
+    rid = uuid4()
+    tracer.on_tool_start({"name": "get_weather"}, "2026-12-12", run_id=rid)
+    tracer.on_tool_end("맑음, 2~8°C", run_id=rid)
+    for line in path.read_text(encoding="utf-8").splitlines():
+        print(line)
+    path.unlink()
