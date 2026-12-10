@@ -16,7 +16,7 @@ SLOT_SHAPE = (
     '"roles": [{"child": "child_id", "role": "역할", "difficulty": "쉬움|보통|어려움"}], '
     '"domains": ["예술경험"], "subjects": [], "sources": [{"doc": "활동 카드", "section": "act_015 활동명"}], '
     '"parent_guide": {"questions": ["...", "..."], "tip": "...", "materials": ["..."]}, '
-    '"safety_note": "", "event": null}]}]}'
+    '"safety_note": "", "event": null}]}], "notices": ["요청을 그대로 넣지 못한 이유와 대신 넣은 활동 (없으면 빈 목록)"]}'
 )
 
 COMPOSER_PROMPT = (
@@ -30,6 +30,9 @@ COMPOSER_PROMPT = (
     "- sources는 코치 후보의 '[출처: 문서 > 섹션]'을 doc='문서', section='섹션'으로 나눠 그대로 옮긴다. 새 출처를 지어내지 않는다.\n"
     "- 웹 검색 행사를 넣을 때는 activity_id를 null로, event에 {\"url\": 링크, \"name\": 장소·날씨 보고의 행사 이름 그대로, "
     "\"permanent\": 상설 장소면 true 아니면 false, \"notice\": \"\"}를 넣는다. 링크가 없으면 넣지 않는다.\n"
+    "- 날씨·안전·연령·행사 없음 때문에 부모 요청을 그대로 넣지 못하면 notices에 이유와 대신 넣은 활동을 한 문장으로 적는다 "
+    "(예: '이틀 모두 비 예보라 공원 대신 집에서 몸을 쓰는 활동을 넣었습니다').\n"
+    "- 과학관·박물관·도서관 같은 외출 장소는 운영 시간을 고려해 10:00 이후에 시작한다.\n"
     "- 날짜가 있는 행사는 보고에 적힌 그 날짜에만 넣는다. 시작·끝 시각이 보고에 있으면 그대로 쓴다. 행사 이름·날짜·시각을 지어내지 않는다.\n"
     "[절차]\n"
     "1. 시간표 JSON을 만든다.\n"

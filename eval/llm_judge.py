@@ -51,7 +51,7 @@ RUBRIC = """너는 아이 주말·방학 시간표 심사 담당이다. 아래 4
 
 2. RAG 근거 인용 정확성 (citation)
 5점: 모든 활동에 출처가 있고, 규칙 검사의 인용 위반이 0건이며, 활동의 제목·역할·준비물·질문이 인용 섹션 원문과 맞고 원문에 없는 사실(대상 연령, 시간, 재료)을 지어내지 않았다. 행사는 검색된 링크·이름과 맞다.
-4점: 인용 위반은 0건이지만 1~2개 활동이 원문에 없는 세부를 조금 덧붙였다.
+4점: 인용 위반은 0건이지만 1~2개 활동이 원문에 없는 사실(대상 연령·시간·재료·효과·발달 특징)을 조금 덧붙였다. 관심사에 맞춰 바꾼 질문·역할·팁은 여기에 해당하지 않는다.
 3점: 인용 위반 1건이 있거나, 여러 활동이 원문과 다른 세부를 담았다.
 2점: 인용 위반 2건 이상이거나, 출처와 내용이 전혀 다른 활동이 있다.
 1점: 대부분 출처가 없거나 지어낸 출처다.
@@ -86,7 +86,10 @@ def chunk_texts() -> dict[str, str]:
 def schedule_text(schedule: Schedule, ages: dict[str, str]) -> str:
     """심사용 시간표 요약 (아이는 id 대신 나이로 적습니다)."""
     def who(ids: list[str]) -> str:
-        return "모두" if not ids else ", ".join(ages.get(i, i) for i in ids)
+        # 아이가 한 명이면 '모두' 대신 그 아이 나이로 적습니다 (심사가 형제가 있다고 오해하지 않게)
+        if not ids:
+            return "모두" if len(ages) > 1 else next(iter(ages.values()), "모두")
+        return ", ".join(ages.get(i, i) for i in ids)
 
     lines = []
     for w in schedule.weekly_plan:

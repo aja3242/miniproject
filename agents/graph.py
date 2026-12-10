@@ -27,7 +27,7 @@ from common import make_llm, get_text
 from config import (CHECKPOINT_DB_PATH, STORE_DB_PATH, DETAIL_THRESHOLD_DAYS, MAX_REGEN_ATTEMPTS,
                     EVENT_REQUEST_WORDS)
 from memory import preferences, memory_prompt, memory_notes
-from safety import input_guard, refusal_message, check_request_limits, check_schedule, enforce_schedule
+from safety import input_guard, refusal_message, check_request_limits, check_schedule, enforce_schedule, weather_issue
 from schedule import Schedule, WeeklyTheme, iter_dates, validate_schedule, save_new, save_version, load, approve, reject
 
 load_dotenv()
@@ -297,12 +297,12 @@ def rule_check_node(state: GenState, config: RunnableConfig) -> dict:
     errors += [f"{v.day} '{v.title}': {v.reason}" for v in check_schedule(sch, ages)]
     errors += check_citations(sch, set(state.get("allowed_cites", [])), set(state.get("event_urls", [])),
                               state.get("event_texts", {}))
-    # 실내 전환 사유(비·폭염·한파·미세먼지)가 있는 날의 야외 활동은 위반입니다 (SERVICE.md 3.2)
+    # 날씨 위반: 실내 전환 날의 야외 활동, 비·눈 코드 날의 '맑은 날' 카드 (SERVICE.md 3.2)
     for d in sch.days:
-        if d.weather and d.weather.indoor_reasons:
-            for s in d.slots:
-                if s.kind == "activity" and s.indoor is False:
-                    errors.append(f"{d.date} '{s.title}': {', '.join(d.weather.indoor_reasons)}인 날에 야외 활동입니다.")
+        for s in d.slots:
+            issue = weather_issue(s, d.weather)
+            if issue:
+                errors.append(f"{d.date} '{s.title}': {issue}")
     # 날짜가 빠졌거나 활동이 하나도 없는 날도 위반입니다 (빈 시간표가 검사를 통과하지 않게)
     have = {d.date: d for d in sch.days}
     for day in iter_dates(state["work_start"], state["work_end"]):

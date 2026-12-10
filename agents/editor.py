@@ -12,7 +12,7 @@ from agents.graph import extract_json, check_citations, _with_recorder
 from agents.recorder import ToolRecorder
 from agents.supervisor import make_supervisor, last_agent_text
 from config import MAX_EDIT_CHARS
-from safety import input_guard, refusal_message, check_text_limit, check_slot
+from safety import input_guard, refusal_message, check_text_limit, check_slot, weather_issue
 from schedule import Schedule, Slot, SlotPatch, make_patch, apply_patch, find_slot
 
 load_dotenv()
@@ -99,8 +99,9 @@ def check_patch_rules(schedule: Schedule, patch: SlotPatch, children: list[dict]
     if notices:
         existing = [n for n in patch.after.safety_note.split(" / ") if n]
         patch.after.safety_note = " / ".join(dict.fromkeys(existing + notices))
-    if day.weather and day.weather.indoor_reasons and slot.indoor is False:
-        return [f"{', '.join(day.weather.indoor_reasons)}인 날에 야외 활동입니다."]
+    issue = weather_issue(slot, day.weather)
+    if issue:
+        return [issue]
     return []
 
 

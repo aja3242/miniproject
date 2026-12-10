@@ -170,6 +170,10 @@ def check_slot(slot, ages: dict[str, int], day: str = "") -> tuple[list[Violatio
             if young < card["min_age"]:
                 violations.append(Violation(day=day, slot_id=slot.slot_id, title=slot.title, kind="card_age",
                                             reason=f"{slot.activity_id}의 대상 연령은 {card['min_age']}세부터 (참여 최연소 {young}세)"))
+            # 권장 상한보다 가장 어린 참여 아이도 크면 너무 쉬운 활동입니다. 형제 공동이면 어린 아이 기준이라 큰 아이는 역할로 참여
+            elif young > card.get("rec_max_age", card["max_age"]):
+                violations.append(Violation(day=day, slot_id=slot.slot_id, title=slot.title, kind="card_age",
+                                            reason=f"{slot.activity_id}의 권장 연령은 {card['rec_max_age']}세까지 (참여 최연소 {young}세)"))
             # 규칙에서 이미 더 자세한 감독 문구가 붙었으면 같은 뜻의 짧은 문구는 붙이지 않습니다
             if card.get("supervision") == "필수" and not notices:
                 notices.append("보호자 감독 필수")
@@ -179,6 +183,22 @@ def check_slot(slot, ages: dict[str, int], day: str = "") -> tuple[list[Violatio
             violations.append(Violation(day=day, slot_id=slot.slot_id, title=slot.title, kind="event_no_source",
                                         reason="활동 카드도 출처 링크도 없는 활동"))
     return violations, list(dict.fromkeys(notices))
+
+
+def weather_issue(slot, weather) -> str:
+    """날씨에 맞지 않는 활동이면 사유를, 맞으면 빈 문자열을 돌려줍니다 (SERVICE.md 3.2).
+    ① 실내 전환 사유가 있는 날의 야외 활동 ② 비·눈·뇌우 코드 날의 '맑은 날' 카드 (강수확률이 기준 미만이어도)"""
+    if slot.kind != "activity" or weather is None:
+        return ""
+    if weather.indoor_reasons and slot.indoor is False:
+        return f"{', '.join(weather.indoor_reasons)}인 날에 야외 활동입니다."
+    card = card_index().get(slot.activity_id or "")
+    if weather.available and card and card.get("weather", "").startswith("맑은 날"):
+        from weather import code_summary   # weather가 schedule을 쓰므로 순환 import를 피해 여기서 부릅니다
+        sky = code_summary(weather.code)
+        if sky in ("비", "눈", "뇌우"):
+            return f"{sky} 예보인 날에 '맑은 날' 활동입니다 ({slot.activity_id})."
+    return ""
 
 
 def check_schedule(schedule: Schedule, ages: dict[str, int]) -> list[Violation]:

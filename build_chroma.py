@@ -73,6 +73,9 @@ def section_metadata(section: str, text: str, base: dict) -> dict:
         "min_age": min_age,
         "max_age": max_age,
     }
+    # '0~2세 (권장 0~1세)'처럼 권장 범위가 따로 있으면 그 상한을 둡니다 (없으면 대상 연령 상한과 같음, SERVICE.md 3.8)
+    rec = re.search(r"권장\s*(\d+)\s*~\s*(\d+)\s*세", fields.get("대상 연령", ""))
+    meta["rec_max_age"] = int(rec.group(2)) if rec else max_age
     if base["doc_type"] == "activity":
         m = re.match(r"^(act_\d+)\s+(.+)$", section)
         meta["activity_id"] = m.group(1) if m else ""
