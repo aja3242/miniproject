@@ -616,10 +616,13 @@ def review_tab() -> None:
         st.info("확정된 스케줄이 생기면 활동별 후기를 남길 수 있습니다.")
         return
     names = child_names()
-    sid = st.selectbox("확정된 스케줄", [r["id"] for r in approved], key="review_sid",
+    # 새로 확정된 스케줄이 생기면 맨 위(최근)로 다시 고르도록 key에 개수를 넣습니다
+    sid = st.selectbox("확정된 스케줄", [r["id"] for r in approved], key=f"review_sid_{len(approved)}",
                        format_func=lambda i: next(f"{r['period_start']} ~ {r['period_end']} ({i})" for r in approved if r["id"] == i))
     sch = load(sid)
     done = {(r["slot_id"], r["child_id"]) for r in list_reviews(sid)}
+    if not any(s.kind == "activity" for d in sch.days for s in d.slots):
+        st.info("이 스케줄에는 후기를 남길 활동이 없습니다.")
     for day in sch.days:
         for s in (x for x in day.slots if x.kind == "activity"):
             kids = s.children or sch.children
@@ -644,7 +647,8 @@ def review_tab() -> None:
                         for e in dict.fromkeys(errors):
                             st.error(e)
                     else:
-                        notes = memory_notes(preferences(list(answers)))
+                        # 형제가 같은 활동을 좋아하면 같은 문구가 아이마다 나와 한 번만 보여 줍니다
+                        notes = list(dict.fromkeys(memory_notes(preferences(list(answers)))))
                         st.success("저장했습니다. 다음 생성에 반영됩니다."
                                    + ("\n\n" + "\n".join(f"- {n}" for n in notes) if notes else ""))
 
