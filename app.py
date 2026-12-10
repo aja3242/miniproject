@@ -3,14 +3,23 @@
 (Streamlit은 SERVICE.md 5장 근거로 추가한 패키지). 화면은 입력·표시만 맡고, 판단은 모두 기존 모듈이 합니다."""
 import re
 import sys
-from datetime import date
+import threading
+import time
+import uuid
+from datetime import date, timedelta
 
 import streamlit as st
 from dotenv import load_dotenv
+from langchain_core.callbacks import BaseCallbackHandler
 
-from config import DAY_END, DAY_START, DISCLAIMER, DOMAINS
+from agents.context import make_run_config
+from agents.graph import open_graph
+from config import DAY_END, DAY_START, DISCLAIMER, DOMAINS, FORECAST_MAX_DAYS, MAX_REQUEST_CHARS, TRAVEL_NOTICE
 from db import init_db
-from profiles import age_at, age_label, default_routine, delete_child, get_family, list_children, save_child, save_family
+from profiles import (age_at, age_label, default_routine, delete_child, get_child, get_family, list_children,
+                      save_child, save_family)
+from safety import check_request_limits
+from schedule import Day, Schedule, Slot, iter_dates, load
 
 load_dotenv()
 
@@ -50,6 +59,11 @@ def check_birth_ym(birth_ym: str) -> list[str]:
     except ValueError:
         return ["생년월이 오늘보다 늦습니다."]
     return [] if years <= 10 else ["0~10세 아이만 등록할 수 있습니다."]
+
+
+def md(text: str) -> str:
+    """Streamlit 마크다운에서 '~'가 두 번 나오면 취소선이 되므로 '1~42일' 같은 범위 표기를 이스케이프합니다."""
+    return text.replace("~", "\\~")
 
 
 def split_words(text: str) -> list[str]:
@@ -142,14 +156,276 @@ def sidebar() -> None:
         st.caption(DISCLAIMER)
 
 
+# ---------- 3) 생성 실행과 진행 표시 ----------
+NODE_LABELS = {
+    "input_guard": "입력 확인", "memory": "지난 후기 읽기", "planner": "주간 테마 계획",
+    "research_and_compose": "조사·활동 고르기·시간표 짜기", "to_schedule": "시간표 정리·날씨 붙이기",
+    "rule_check": "규칙 검사(시간·안전·근거)", "fix": "규칙 위반 고쳐 다시 짜기", "enforce": "안전·안내 문구 붙이기",
+    "save_draft": "초안 저장", "human_gate": "승인 처리",
+}
+AGENT_LABELS = {"scout": "장소·날씨 담당", "coach": "발달·교육 코치", "composer": "일정 편성 담당"}
+TOOL_LABELS = {
+    "retrieve_activities": "활동 카드·발달 문서 검색", "get_weather": "날씨·미세먼지 조회",
+    "search_events": "지역 행사 검색", "get_child_memory": "지난 후기 조회", "validate_timetable": "시간표 규칙 검사",
+}
+
+
+class ProgressHandler(BaseCallbackHandler):
+    """하위 에이전트 위임과 도구 호출을 진행 기록에 쌓습니다 (day7 ToolRecorder와 같은 콜백 방식).
+    도구는 다른 스레드에서 불릴 수 있어 화면에 직접 쓰지 않고 목록에만 넣습니다."""
+
+    def __init__(self, events: list):
+        self.events = events
+
+    def on_tool_start(self, serialized, input_str, **kwargs):
+        name = (serialized or {}).get("name", "")
+        if name.startswith("transfer_to_"):
+            agent = name[len("transfer_to_"):]
+            self.events.append(("agent", f"{AGENT_LABELS.get(agent, agent)}에게 맡김"))
+        elif name in TOOL_LABELS:
+            self.events.append(("tool", TOOL_LABELS[name]))
+
+
+def _graph_worker(inputs, cfg: dict, events: list, result: dict) -> None:
+    """백그라운드 스레드: 그래프를 노드 단위(stream_mode='updates')로 실행하고 마지막 상태를 남깁니다.
+    Streamlit 화면 갱신은 메인 스레드에서만 되므로, 그래프 실행만 스레드로 떼어 냅니다."""
+    try:
+        with open_graph() as graph:
+            for update in graph.stream(inputs, cfg, stream_mode="updates"):
+                for node in update:
+                    if node in NODE_LABELS:
+                        events.append(("node", f"{NODE_LABELS[node]} 끝"))
+            state = graph.get_state(cfg)
+            result["values"], result["next"] = state.values, state.next
+    except Exception as e:
+        # 외부 호출(Bedrock·검색) 실패 정책: 화면에 오류를 알리고 반쪽 결과는 쓰지 않습니다
+        print(f"[app] 그래프 실행 실패: {e}")
+        result["error"] = str(e)
+
+
+def run_with_progress(inputs, children: list[dict], family: dict, label: str,
+                      thread_id: str | None = None) -> dict:
+    """그래프를 실행하며 진행 상태(단계·담당 에이전트·도구)를 화면에 보여 줍니다. 결과 dict를 돌려줍니다."""
+    thread_id = thread_id or f"app-{uuid.uuid4().hex[:8]}"
+    events, result = [], {"thread_id": thread_id}
+    cfg = make_run_config(children, family, thread_id, callbacks=[ProgressHandler(events)])
+    worker = threading.Thread(target=_graph_worker, args=(inputs, cfg, events, result), daemon=True)
+    worker.start()
+    shown, t0 = 0, time.time()
+    with st.status(label, expanded=True) as status:
+        while worker.is_alive() or shown < len(events):
+            while shown < len(events):
+                kind, text = events[shown]
+                shown += 1
+                st.write(("✅ " if kind == "node" else "👤 " if kind == "agent" else "🔧 ") + text)
+                status.update(label=f"{label} · {text} ({int(time.time() - t0)}초)")
+            time.sleep(0.5)
+        if result.get("error"):
+            status.update(label=f"오류로 멈췄습니다 ({int(time.time() - t0)}초)", state="error")
+        else:
+            status.update(label=f"끝났습니다 ({int(time.time() - t0)}초)", state="complete", expanded=False)
+    return result
+
+
+def remember_schedule(result: dict, request: str) -> str | None:
+    """생성 결과를 화면 상태에 기록하고 안내합니다. 스케줄 id를 돌려줍니다 (차단·오류면 None)."""
+    if result.get("error"):
+        st.error(f"만드는 중 오류가 났습니다: {result['error'][:300]}")
+        return None
+    values = result.get("values", {})
+    if values.get("blocked"):
+        last = values.get("messages", [])[-1:]
+        st.warning(last[0].content if last else "요청을 처리할 수 없습니다.")
+        return None
+    sid = values["schedule"]["schedule_id"]
+    st.session_state["schedule_id"] = sid
+    st.session_state.setdefault("threads", {})[sid] = result["thread_id"]
+    st.session_state.setdefault("requests", {})[sid] = request
+    return sid
+
+
+def next_saturday() -> date:
+    today = date.today()
+    return today + timedelta(days=(5 - today.weekday()) % 7)
+
+
+def make_tab() -> None:
+    """스케줄 만들기: 기간·아이·자유 요청 입력 → 생성 (SERVICE.md 3.11)."""
+    children, family = list_children(), get_family()
+    if not children or not family:
+        st.info("왼쪽에서 가족 설정과 아이 프로필을 먼저 저장해 주세요.")
+        return
+    sat = next_saturday()
+    c1, c2 = st.columns(2)
+    period = c1.date_input("기간 (시작일~종료일)", (sat, sat + timedelta(days=1)), min_value=date.today(),
+                           format="YYYY-MM-DD")
+    names = {c["id"]: f"{c['name']} ({age_label(c['birth_ym'], date.today())})" for c in children}
+    picked = c2.multiselect("대상 아이", list(names), default=list(names)[:3], format_func=names.get)
+    request = st.text_area("자유 요청", max_chars=MAX_REQUEST_CHARS, height=90,
+                           placeholder="예: 토요일 오전은 과학관, 일요일은 집에서 쉬고 싶어")
+    st.caption(md("기간 1~42일, 아이 1~3명. 8일 이상이면 주간 테마 계획을 먼저 만들고 1주차를 상세화합니다. "
+                  "만드는 데 보통 2~4분 걸립니다."))
+    if not st.button("스케줄 만들기", type="primary"):
+        return
+    if not isinstance(period, tuple) or len(period) != 2:
+        st.error("시작일과 종료일을 모두 골라 주세요.")
+        return
+    start, end = period[0].isoformat(), period[1].isoformat()
+    errors = check_request_limits(len(iter_dates(start, end)), len(picked), request)
+    if errors:
+        for e in errors:
+            st.error(e)
+        return
+    kids = [get_child(cid) for cid in picked]
+    result = run_with_progress({"request": request, "period_start": start, "period_end": end},
+                               kids, family, "스케줄을 만드는 중")
+    if remember_schedule(result, request):
+        st.success("초안을 만들었습니다. '결과·수정·승인' 탭에서 확인하세요.")
+
+
+# ---------- 4) 결과 보기 ----------
+STATUS_LABELS = {"draft": "초안", "approved": "확정", "rejected": "거절"}
+KIND_LABELS = {"activity": "활동", "meal": "식사", "nap": "낮잠", "rest": "쉼"}
+
+
+def child_names() -> dict[str, str]:
+    """아이 id → 이름 (화면 표시용, 지워진 아이는 id 그대로 보입니다)."""
+    return {c["id"]: c["name"] for c in list_children()}
+
+
+def weather_icon(w) -> str:
+    code = w.code or 0
+    if code in (71, 73, 75, 77, 85, 86):
+        return "❄️"
+    if code >= 51 or (w.precip_prob or 0) >= 60:
+        return "🌧️"
+    if code in (45, 48):
+        return "🌫️"
+    return "⛅" if code in (2, 3) else "☀️"
+
+
+def weather_line(day: Day) -> str:
+    """날짜별 날씨 한 줄. 예보가 없으면 '예보 범위 밖' 또는 '날씨 정보 없음'으로 표시합니다 (SERVICE.md 3.2)."""
+    w = day.weather
+    if w is None or not w.available:
+        if (date.fromisoformat(day.date) - date.today()).days >= FORECAST_MAX_DAYS:
+            return "❔ 날씨 정보 없음(예보 범위 밖) · 실내·야외를 섞어 계획"
+        return "❔ 날씨 정보 없음 · 실내·야외를 섞어 계획"
+    indoor = f" → 실내 전환: {', '.join(w.indoor_reasons)}" if w.indoor_reasons else ""
+    return f"{weather_icon(w)} {w.summary}{indoor}"
+
+
+def slot_rows(day: Day, names: dict[str, str]) -> list[dict]:
+    return [{
+        "시간": f"{s.start}–{s.end}",
+        "종류": KIND_LABELS.get(s.kind, s.kind),
+        "내용": s.title,
+        "참여": "모두" if not s.children else ", ".join(names.get(c, c) for c in s.children),
+        "실내/야외": "" if s.indoor is None else ("실내" if s.indoor else "야외"),
+        "장소": s.place,
+        "발달 영역": ", ".join(s.domains),
+        "행사": "🔗" if s.event else "",
+    } for s in day.slots]
+
+
+def slot_detail(s: Slot, names: dict[str, str], travel_min: int) -> None:
+    """활동 상세: 태그·역할·근거 인용·부모 가이드·안전 문구·행사 출처·이동 시간 안내 (SERVICE.md 3.3, 3.11)."""
+    with st.expander(f"{s.start}–{s.end}  {s.title}"):
+        tags = [f"`{t}`" for t in s.domains + s.subjects]
+        if tags:
+            st.markdown("발달 영역·교과: " + " ".join(tags))
+        for r in s.roles:
+            st.markdown(f"- **{names.get(r.child, r.child)}**: {r.role} ({r.difficulty})")
+        if s.sources:
+            st.caption("근거: " + " / ".join(src.cite() for src in s.sources))
+        if s.parent_guide:
+            g = s.parent_guide
+            st.markdown("**부모가 건넬 질문**\n" + "\n".join(f"- {q}" for q in g.questions))
+            if g.tip:
+                st.markdown(f"**팁**: {g.tip}")
+            if g.materials:
+                st.markdown(f"**준비물**: {', '.join(g.materials)}")
+        if s.safety_note:
+            st.warning(s.safety_note)
+        if s.event:
+            st.markdown(f"행사 출처: [{s.event.name or s.event.url}]({s.event.url})")
+            if s.event.notice:
+                st.caption(s.event.notice)
+        if s.event or (s.place and s.place != "집"):
+            st.caption(TRAVEL_NOTICE.format(minutes=travel_min))
+
+
+def schedule_children(sch: Schedule) -> list[dict]:
+    """스케줄에 참여한 아이 프로필 원본 (지워진 아이는 빠집니다)."""
+    return [c for c in (get_child(cid) for cid in sch.children) if c]
+
+
+def weekly_cards(sch: Schedule, editable: bool) -> None:
+    """8일 이상: 주간 테마 카드와 '이 주 상세화' 버튼 (SERVICE.md 3.2 Plan-and-Execute)."""
+    st.markdown("#### 주간 테마 계획")
+    cols = st.columns(min(len(sch.weekly_plan), 3))
+    for i, w in enumerate(sch.weekly_plan):
+        with cols[i % len(cols)].container(border=True):
+            st.markdown(f"**{w.week}주차** {md(w.start)} ~ {md(w.end)}" + (" · ✅ 상세화됨" if w.detailed else ""))
+            st.markdown(w.theme)
+            st.caption(f"집중 영역: {', '.join(w.focus_domains)}")
+            st.caption(f"대표 활동: {', '.join(w.highlights)}")
+            if editable and not w.detailed and sch.status == "draft" and st.button("이 주 상세화", key=f"detail_{w.week}"):
+                req = st.session_state.get("requests", {}).get(sch.schedule_id, "")
+                result = run_with_progress(
+                    {"request": req, "period_start": sch.period_start, "period_end": sch.period_end,
+                     "detail_week": w.week, "base_schedule_id": sch.schedule_id},
+                    schedule_children(sch), get_family() or {}, f"{w.week}주차를 상세화하는 중")
+                if remember_schedule(result, req):
+                    st.rerun()
+
+
+def render_schedule(sch: Schedule, editable: bool) -> None:
+    """스케줄 한 버전을 그립니다: 머리말·안내·후기 반영·주간 카드·날짜별 표와 활동 상세."""
+    names = child_names()
+    travel = int((get_family() or {}).get("max_travel_min") or 30)
+    kids = ", ".join(names.get(c, c) for c in sch.children)
+    st.subheader(f"{md(sch.period_start)} ~ {md(sch.period_end)} · {kids}")
+    st.caption(f"{sch.schedule_id} · v{sch.version} · {STATUS_LABELS.get(sch.status, sch.status)}")
+    for n in sch.notices:
+        st.info(md(n))
+    for m in sch.memory_used:
+        st.success(md(f"지난 후기 반영: {m}"))
+    if sch.weekly_plan:
+        weekly_cards(sch, editable)
+    for day in sch.days:
+        st.markdown(f"#### {day.date} ({'월화수목금토일'[date.fromisoformat(day.date).weekday()]})")
+        st.caption(md(weather_line(day)))
+        st.dataframe(slot_rows(day, names), hide_index=True, width="stretch")
+        for s in day.slots:
+            if s.kind == "activity":
+                slot_detail(s, names, travel)
+
+
+def current_schedule() -> Schedule | None:
+    sid = st.session_state.get("schedule_id")
+    return load(sid) if sid else None
+
+
+def result_tab() -> None:
+    sch = current_schedule()
+    if sch is None:
+        st.info("아직 고른 스케줄이 없습니다. '스케줄 만들기'에서 만들거나 '지난 스케줄'에서 골라 주세요.")
+        return
+    render_schedule(sch, editable=True)
+
+
 # ---------- 9) 화면 조립 ----------
 def main() -> None:
     st.set_page_config(page_title="아이 주말·방학 스케줄", page_icon="🗓️", layout="wide")
     init_db()
     sidebar()
     st.title("아이 주말·방학 스케줄")
-    if not list_children() or not get_family():
-        st.info("왼쪽에서 가족 설정과 아이 프로필을 먼저 저장해 주세요.")
+    tab_make, tab_result, tab_history, tab_review = st.tabs(["스케줄 만들기", "결과·수정·승인", "지난 스케줄", "후기 기록"])
+    with tab_make:
+        make_tab()
+    with tab_result:
+        result_tab()
     st.divider()
     st.caption(DISCLAIMER)
 
