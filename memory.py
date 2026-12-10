@@ -78,26 +78,29 @@ def is_disliked(r: dict) -> bool:
 
 
 def preferences(child_ids: list[str], today: date | None = None,
-                store_path: str = STORE_DB_PATH) -> dict:
+                store_path: str = STORE_DB_PATH, store=None) -> dict:
     """아이들의 후기로 추천 반영 정보를 만듭니다.
+    store를 주면 그 Store를 쓰고(그래프 노드의 `*, store` 인자), 없으면 store_path를 엽니다.
     - liked: 좋아한 활동 (같은 유형·발달 영역을 우선 추천)
     - excluded_ids: 최근 14일 안에 싫어한 활동 id (추천하지 않음)
     - liked_domains: 좋아한 활동의 발달 영역"""
+    if store is None:
+        with open_store(store_path) as opened:
+            return preferences(child_ids, today, store=opened)
     today = today or date.today()
     since = today - timedelta(days=DISLIKE_EXCLUDE_DAYS)
     liked, excluded, liked_domains = [], set(), []
     excluded_titles = {}
-    with open_store(store_path) as store:
-        for cid in child_ids:
-            for item in store.search(review_namespace(cid), limit=200):
-                r = {**item.value, "child_id": cid}
-                if is_disliked(r):
-                    if r["activity_id"] and date.fromisoformat(r["reviewed_on"]) >= since:
-                        excluded.add(r["activity_id"])
-                        excluded_titles[r["activity_id"]] = r["title"] or r["activity_id"]
-                elif is_liked(r):
-                    liked.append(r)
-                    liked_domains += r["domains"]
+    for cid in child_ids:
+        for item in store.search(review_namespace(cid), limit=200):
+            r = {**item.value, "child_id": cid}
+            if is_disliked(r):
+                if r["activity_id"] and date.fromisoformat(r["reviewed_on"]) >= since:
+                    excluded.add(r["activity_id"])
+                    excluded_titles[r["activity_id"]] = r["title"] or r["activity_id"]
+            elif is_liked(r):
+                liked.append(r)
+                liked_domains += r["domains"]
     # 형제 중 한 명이라도 싫어한 활동은 좋아한 목록에서도 뺍니다
     liked = [r for r in liked if r["activity_id"] not in excluded]
     return {

@@ -101,8 +101,9 @@ miniproject/
 - [x] **P4-2 `agents/supervisor.py`**: `create_supervisor([...], model=..., prompt=...)`, 생성 모드·수정 모드 프롬프트, `[배분 기준]`·`[규칙]` 구조 (`day6_practice/final_scenario.py` 차용)
   - 완료 확인: `ToolRecorder`로 본 위임 순서가 장소·날씨 → 발달 코치 → 일정 편성
   - 진행 메모 (2026-12-10): 확인 통과. 위임 순서 ['scout', 'coach', 'composer'], composer가 validate_timetable 3회 만에 통과한 JSON을 냄. 결과 추출 `last_agent_text()`는 handoff 'Transferring back' 메시지를 건너뜀. 수정 모드 프롬프트는 P4-7에서 확인
-- [ ] **P4-3 `agents/planner.py`**: `day7_practice/plan_and_execute.py`의 `Plan`/`Replan` 구조를 주간 테마 계획(`WeeklyPlan`)으로 바꾸고, 선택한 주만 상세화하는 실행 단계
+- [x] **P4-3 `agents/planner.py`**: `day7_practice/plan_and_execute.py`의 `Plan`/`Replan` 구조를 주간 테마 계획(`WeeklyPlan`)으로 바꾸고, 선택한 주만 상세화하는 실행 단계
   - 완료 확인: 4주 요청에 주차 4개 테마가 나오고, 2주차만 일별 시간표로 상세화됨
+  - 진행 메모 (2026-12-10): 확인 통과. 2027-01-04~31 요청에 4주 테마, `detail_week=2`로 01-11~17만 7일 시간표(2주차 detailed=True). 주차 나누기는 날짜 계산(`split_weeks`), 테마는 발달 가이드·교과 근거를 넣어 구조화 출력. `replan_weeks`(Replan)는 상세화 후 남은 주 점검용. 다른 주 상세화는 `base_schedule_id`+`detail_week`로 기존 스케줄에 합쳐 새 버전
 - [ ] **P4-4 `agents/graph.py` 생성 그래프**: 바깥 `StateGraph`(핵심 설계 결정의 노드 순서), `to_schedule` 구조화 출력, `rule_check` 실패 시 최대 2회 재생성
   - 완료 확인: 주말 2일 요청에 SERVICE.md 3.10 구조의 스케줄 JSON이 나오고 모든 슬롯에 영역 태그·인용·부모 가이드가 있음
 - [ ] **P4-5 근거 인용 검증**: `ToolRecorder` 패턴 콜백으로 검색된 `(문서, 섹션)` 수집 → `sources` 대조, 없는 출처면 재생성
@@ -136,7 +137,7 @@ miniproject/
 - [ ] **P7-2 문서 정리**: `README.md`(설치·실행·시연 방법, 한글), SERVICE.md의 (Claude 제안) 값 중 바뀐 것과 결정 기록 갱신
 - [ ] **P7-3 최종 점검**: CLAUDE.md 규칙 준수(실습 함수 차용, 첫 줄 주석, 한글 주석, `if __name__ == "__main__":`), 생성물·`.env`가 버전 관리에서 빠졌는지 확인
 
-**진행률**: 23 / 42 완료 (P0 5/5 ✅, P1 6/6 ✅, P2 6/6 ✅, P3 4/4 ✅, P4 2/7). 전체 42개 세부 단계 (P0 5 / P1 6 / P2 6 / P3 4 / P4 7 / P5 6 / P6 5 / P7 3)
+**진행률**: 24 / 42 완료 (P0 5/5 ✅, P1 6/6 ✅, P2 6/6 ✅, P3 4/4 ✅, P4 3/7). 전체 42개 세부 단계 (P0 5 / P1 6 / P2 6 / P3 4 / P4 7 / P5 6 / P6 5 / P7 3)
 
 ## 순서와 의존 관계
 - P0 → P1·P2·P3(서로 독립, 병행 가능) → P4 → P5 → P6 → P7
