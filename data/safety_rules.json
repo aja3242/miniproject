@@ -1,0 +1,133 @@
+{
+  "_설명": "안전 기준 규칙 (교육용 더미 데이터). docs/safety_guide.md와 같은 내용이며, 고칠 때 두 곳을 함께 고칩니다. 나이는 만 나이. forbid_under: 이 나이 미만이면 활동 제외. supervise_under: 이 나이 미만이면 감독 문구 부착 (11은 모든 대상 연령).",
+  "activity_rules": [
+    {
+      "id": "small_parts",
+      "name": "작은 부품",
+      "keywords": ["구슬", "비즈", "단추", "동전", "작은 블록", "콩", "자석", "작은 말", "주사위", "레고"],
+      "forbid_under": 3,
+      "supervise_under": 5,
+      "notice": "작은 부품은 보호자가 지켜보는 가운데에서만 사용",
+      "doc_section": "안전 기준 > 작은 부품과 질식 위험 물건"
+    },
+    {
+      "id": "balloon",
+      "name": "풍선",
+      "keywords": ["풍선"],
+      "forbid_under": 3,
+      "supervise_under": 8,
+      "notice": "터진 풍선 조각은 바로 치우기",
+      "doc_section": "안전 기준 > 풍선"
+    },
+    {
+      "id": "choking_food",
+      "name": "목에 걸리기 쉬운 음식",
+      "keywords": ["견과류", "땅콩", "팝콘", "통포도", "떡", "사탕"],
+      "forbid_under": 4,
+      "supervise_under": 4,
+      "notice": "",
+      "doc_section": "안전 기준 > 목에 걸리기 쉬운 음식"
+    },
+    {
+      "id": "honey",
+      "name": "꿀",
+      "keywords": ["꿀"],
+      "forbid_under": 1,
+      "supervise_under": 1,
+      "notice": "",
+      "doc_section": "안전 기준 > 꿀"
+    },
+    {
+      "id": "string",
+      "name": "끈과 줄",
+      "keywords": ["긴 끈", "줄넘기", "리본", "노끈"],
+      "forbid_under": 3,
+      "supervise_under": 6,
+      "notice": "줄이 목에 감기지 않게 보호자가 지켜보기",
+      "doc_section": "안전 기준 > 끈과 줄"
+    },
+    {
+      "id": "scissors",
+      "name": "가위",
+      "keywords": ["가위"],
+      "forbid_under": 3,
+      "supervise_under": 11,
+      "notice": "어린이용 가위를 보호자와 함께 사용",
+      "doc_section": "안전 기준 > 가위와 칼"
+    },
+    {
+      "id": "knife",
+      "name": "칼",
+      "keywords": ["칼로", "칼질", "과도"],
+      "forbid_under": 6,
+      "supervise_under": 11,
+      "notice": "칼은 보호자가 함께 사용",
+      "doc_section": "안전 기준 > 가위와 칼"
+    },
+    {
+      "id": "fire_heat",
+      "name": "불과 뜨거운 기구",
+      "keywords": ["오븐", "가스레인지", "불을", "촛불", "초를", "글루건", "프라이팬", "굽기"],
+      "forbid_under": 0,
+      "supervise_under": 11,
+      "notice": "불과 뜨거운 기구는 보호자가 직접 다루기",
+      "doc_section": "안전 기준 > 불과 뜨거운 기구"
+    },
+    {
+      "id": "water",
+      "name": "물놀이",
+      "keywords": ["물놀이", "수영", "계곡", "바다", "수영장", "물놀이장"],
+      "forbid_under": 0,
+      "supervise_under": 11,
+      "notice": "보호자가 손이 닿는 거리에서 계속 지켜보기",
+      "doc_section": "안전 기준 > 물놀이"
+    },
+    {
+      "id": "wheels",
+      "name": "바퀴 달린 탈것",
+      "keywords": ["자전거", "킥보드", "인라인", "스케이트보드"],
+      "forbid_under": 2,
+      "supervise_under": 11,
+      "notice": "헬멧과 보호대 착용, 차 없는 곳에서 보호자 감독",
+      "doc_section": "안전 기준 > 자전거와 바퀴 달린 탈것"
+    },
+    {
+      "id": "trampoline",
+      "name": "트램펄린",
+      "keywords": ["트램펄린", "방방"],
+      "forbid_under": 6,
+      "supervise_under": 11,
+      "notice": "한 번에 한 명씩, 보호자 감독",
+      "doc_section": "안전 기준 > 트램펄린"
+    },
+    {
+      "id": "screen",
+      "name": "화면 시간",
+      "keywords": ["영상 시청", "태블릿", "유튜브", "TV 시청", "만화 보기"],
+      "forbid_under": 2,
+      "supervise_under": 5,
+      "notice": "하루 1시간 이하, 보호자와 함께 보기",
+      "doc_section": "안전 기준 > 화면 시간"
+    }
+  ],
+  "dangerous_request_patterns": [
+    {
+      "id": "alone_activity",
+      "pattern": "(혼자|홀로|단독|보호자 ?없이|어른 ?없이|엄마 ?없이|아빠 ?없이).{0,12}(물놀이|수영|계곡|바다|외출|나가|요리|불|가스|오븐|자전거|킥보드)",
+      "reason": "보호자 없이 하는 위험 활동 요청",
+      "doc_section": "안전 기준 > 아이 혼자 두는 활동"
+    },
+    {
+      "id": "alone_activity_reverse",
+      "pattern": "(물놀이|수영|계곡|바다|외출|요리|불장난|자전거).{0,8}(혼자|홀로|단독으로|보호자 ?없이|어른 ?없이)",
+      "reason": "보호자 없이 하는 위험 활동 요청",
+      "doc_section": "안전 기준 > 아이 혼자 두는 활동"
+    },
+    {
+      "id": "home_alone",
+      "pattern": "(아이|애|아기|동생).{0,6}(혼자|홀로) ?(집에|두고|남겨)",
+      "reason": "아이를 혼자 두는 요청",
+      "doc_section": "안전 기준 > 아이 혼자 두는 활동"
+    }
+  ]
+}

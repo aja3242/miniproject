@@ -1,0 +1,28 @@
+# 자격 증명·보안 설정 (절대 커밋하지 않음)
+.env
+.env.*
+!.env.example
+.aws/
+credentials
+*.pem
+*.key
+secrets.*
+.streamlit/secrets.toml
+# Claude Code 개인 설정(권한·로컬 경로)
+.claude/settings.local.json
+
+# 가상환경
+.venv/
+
+# 생성물: 벡터 DB, SQLite, 로그, 추적
+chroma_db/
+*.sqlite
+*.sqlite-*
+*.db
+*.log
+trace.jsonl
+eval/reports/
+
+# 파이썬 캐시
+__pycache__/
+*.pyc
