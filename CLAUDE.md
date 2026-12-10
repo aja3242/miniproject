@@ -13,7 +13,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - 한글 출력이 깨지지 않게 먼저: `$env:PYTHONIOENCODING='utf-8'; [Console]::OutputEncoding=[Text.Encoding]::UTF8`
 - 테스트 프레임워크·린터는 없습니다. **모듈마다 `__main__` 단독 실행 시나리오가 PLAN.md의 "완료 확인"** 입니다: `.\.venv\Scripts\python.exe -W ignore schedule.py` (`-W ignore`는 langchain-community 경고 숨김)
 - `agents/` 안의 모듈은 프로젝트 루트에서 패키지로 실행: `.\.venv\Scripts\python.exe -W ignore -m agents.scout`
-- 자격 증명·Bedrock 연결 확인: `check_env.py` (`.env`는 내용을 읽지 말 것)
+- 자격 증명·Tavily 키 유무·Bedrock 연결 확인: `check_env.py` (`.env`는 내용을 읽지 말 것)
 - RAG 재적재: `docs/*.md`를 고치면 `build_chroma.py`를 다시 실행 (`chroma_db/`를 지우고 새로 만듦, 청크 82개 기준)
 - 실제 Bedrock·Open-Meteo·웹 검색을 호출하는 모듈: `safety.py`(LLM 판별), `weather.py`, `search.py`, `tools.py`, `rag.py`. 자체 점검에서 만든 임시 sqlite는 스스로 지웁니다.
 
@@ -24,7 +24,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **스케줄 모델**(`schedule.py`): 30분 슬롯, `kind`(activity/meal/nap/rest)와 `fixed`, 참여 아이 `children`(빈 목록 = 모두). 겹침은 같은 아이가 참여하는 슬롯끼리만 검사합니다(형제 낮잠 차이). 수정은 전체 재생성이 아니라 `SlotPatch`(변경 전 스냅샷 포함)로만 하고, 버전 저장은 `db.transaction()` 한 트랜잭션입니다.
 - **안전 검사 2층**: `validate_schedule()`(시간 규칙)과 `safety.check_schedule()/enforce_schedule()`(가장 어린 참여 아이 기준 연령 규칙, 카드 `min_age`, 활동 카드도 출처 링크도 없는 활동 제거, 감독 문구). LLM이 아니라 규칙으로 판정합니다.
 - **개인정보 경로**: 에이전트에는 `profiles.child_context()`(이름·생년월 없음)만 넘깁니다. 도구(`tools.py`)는 아이 정보·이름·지역을 LLM 인자가 아니라 `RunnableConfig["configurable"]`(`children`, `private`, `region`, `lat/lon`, `excluded_ids`)로 받습니다. 외부 요청 직전 `safety.check_outbound()`, 나간 요청은 `external_requests.log`에 남깁니다.
-- **외부 호출**: `weather.py`(Open-Meteo 지오코딩 → 일별 예보 16일·미세먼지 약 5일, `indoor_reasons`로 실내 전환) / `search.py`(`ddgs` `backend="auto"`, 1회 재시도, `set_provider(FixedSearch(...))`가 평가용 결과 주입·실패 재현 지점). 실패 시 더미 없이 "정보 없음" 안내만 돌려줍니다.
+- **외부 호출**: `weather.py`(Open-Meteo 지오코딩 → 일별 예보 16일·미세먼지 약 5일, `indoor_reasons`로 실내 전환) / `search.py`(제공자 순서: `TAVILY_API_KEY`가 있으면 Tavily → 실패·결과 없음이면 `ddgs` `backend="auto"`(1회 재시도), `SearchOutcome.provider`와 외부 요청 로그에 검색엔진 기록, `set_provider(FixedSearch(...))`가 평가용 결과 주입·실패 재현 지점). 실패 시 더미 없이 "정보 없음" 안내만 돌려줍니다.
 - **생성 그래프**(`agents/graph.py`): `input_guard → memory(store) → planner(8일 이상만 주간 테마) → research_and_compose(Supervisor: scout → coach → composer) → to_schedule → rule_check ⇄ fix(composer만, 최대 2회) → enforce → save_draft → human_gate(interrupt)`. `open_graph()`가 SqliteSaver·SqliteStore를 열어 compile합니다. 실행 config는 `agents/context.make_run_config()`로 만듭니다.
 - **Supervisor 함정**: `create_supervisor`는 하위 에이전트의 **마지막 메시지만** 다음 담당에게 넘깁니다. 프롬프트에 "마지막 답에 전체를 쓴다"를 지키지 않으면 composer가 출처를 지어냅니다. 결과 추출은 `last_agent_text()`(handoff 'Transferring back' 메시지 건너뜀).
 - **근거 인용 검증**: `ToolRecorder`(`agents/recorder.py`)가 도구 결과의 `[출처: ...]`와 행사 링크를 모으고, `check_citations()`가 스케줄의 출처·링크가 그 안에 있는지 검사합니다.
@@ -36,7 +36,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - 구현 언어는 **Python**입니다.
 - 교육 실습 프로젝트 `C:\Users\SDS\Desktop\sds-ax-practice`(day1~day7)의 코드가 이 프로젝트의 **기반 스택**입니다.
 - 패키지는 실습 레포의 `requirements.txt`를 기준으로 씁니다. 그 밖의 패키지(예: `streamlit`, DuckDuckGo 검색 패키지)는 SERVICE.md에 근거가 있을 때만 추가하고, 추가 사실을 사용자에게 알립니다.
-- `.env`는 실습 레포 루트의 AWS 자격 증명 형식(`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`)을 따릅니다. 자격 증명 값은 코드, 로그, 커밋에 넣지 않습니다.
+- `.env`는 실습 레포 루트의 AWS 자격 증명 형식(`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`)을 따르고, 행사 검색용 `TAVILY_API_KEY`를 더합니다(사용자가 직접 입력, 없으면 `ddgs`로만 검색). 자격 증명 값은 코드, 로그, 커밋에 넣지 않습니다.
 
 ## 규칙 2. 실습 코드의 함수를 차용한다
 - 새 기능을 구현하기 전에 **대응하는 실습 파일을 먼저 읽고**, 그 파일에서 쓴 함수와 클래스, 호출 방식을 그대로 가져다 씁니다. 실습에 없는 방식을 새로 만드는 것은 실습 코드로 해결할 수 없을 때만 하고, 그 이유를 코드 주석이나 답변에 남깁니다.

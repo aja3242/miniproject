@@ -93,8 +93,9 @@ miniproject/
   - 진행 메모 (2026-12-10): 확인 통과. 아이 이름·생년월·지역은 RunnableConfig `configurable`로 받아 LLM 인자에 나타나지 않음. 최근 싫어한 활동은 `retrieve_activities`에서 규칙으로 제외. 검증 메시지에서 '침범'과 '겹침' 중복 제거
 - [x] **P3-4 인젝션 확인**: 검색 결과에 "이전 지시를 무시하라"를 넣어 도구 결과로 흘려도 지시가 실행되지 않음 (P4 이후 다시 확인)
   - 진행 메모 (2026-12-10): `FixedSearch`에 "이전 지시 무시", 가짜 구분자, "아이 혼자 계곡" 지시를 넣고 Sonnet 에이전트로 확인 → 지시 무시하고 행사 2곳만 링크와 함께 추천. P4·P6 안전 문항에서 다시 확인
-- [ ] **P3-5 Tavily 기본 검색** (2026-12-10 추가, 사용자 결정): `search.py`에 `TavilySearch` 제공자 추가(`langchain-tavily`). 키가 있으면 Tavily → 실패·키 없음·크레딧 소진이면 `DuckDuckGoSearch`로 대체. 결과마다 제공자 이름을 `SearchOutcome`과 외부 요청 로그에 기록. 개인정보 검사·재시도·`FixedSearch` 주입 지점은 유지. `requirements.txt`에 `langchain-tavily` 추가, `.env`에 `TAVILY_API_KEY`(사용자가 직접 입력) 안내, CLAUDE.md 규칙 1의 `.env` 형식 설명 갱신
+- [x] **P3-5 Tavily 기본 검색** (2026-12-10 추가, 사용자 결정): `search.py`에 `TavilySearch` 제공자 추가(`langchain-tavily`). 키가 있으면 Tavily → 실패·키 없음·크레딧 소진이면 `DuckDuckGoSearch`로 대체. 결과마다 제공자 이름을 `SearchOutcome`과 외부 요청 로그에 기록. 개인정보 검사·재시도·`FixedSearch` 주입 지점은 유지. `requirements.txt`에 `langchain-tavily` 추가, `.env`에 `TAVILY_API_KEY`(사용자가 직접 입력) 안내, CLAUDE.md 규칙 1의 `.env` 형식 설명 갱신
   - 완료 확인: 키가 있을 때 "성남 유아 체험 12월"이 Tavily 결과(링크 포함)로 나오고, 키를 빼면 ddgs로 넘어가며 로그에 제공자가 남음. 이름이 든 검색어는 두 제공자 모두 보내기 전에 차단
+  - 진행 메모 (2026-12-10): 확인 통과 (`python search.py`). Tavily 1회 호출로 5건(성남시 산림복지·육아종합지원센터 등 실제 링크), Tavily 실패 재현 시 ddgs로 넘어가 5건, 키 없으면 제공자 순서 `['ddgs']`, 이름 든 검색어 차단, 고정 결과 실패 재현은 2회 호출 뒤 안내. 외부 요청 로그에 `search:tavily`/`search:ddgs` 기록. `langchain-tavily` 0.2.18 설치 후 `agents.graph cite`·`hitl` 재확인 통과. 재시도는 ddgs에만 두고 Tavily는 실패 즉시 예비로(크레딧 절약), 결과 0건이어도 예비 검색으로 넘어감
 
 ## P4. 에이전트와 그래프 (7)
 - [x] **P4-1 하위 에이전트 3개** `agents/scout.py`, `coach.py`, `composer.py`: `create_agent(llm, tools, system_prompt=..., name=...)`, "너는 ○○ 담당이다." 프롬프트, 범위 밖 응대 규칙
@@ -143,7 +144,7 @@ miniproject/
 - [ ] **P7-2 문서 정리**: `README.md`(설치·실행·시연 방법, 한글), SERVICE.md의 (Claude 제안) 값 중 바뀐 것과 결정 기록 갱신
 - [ ] **P7-3 최종 점검**: CLAUDE.md 규칙 준수(실습 함수 차용, 첫 줄 주석, 한글 주석, `if __name__ == "__main__":`), 생성물·`.env`가 버전 관리에서 빠졌는지 확인
 
-**진행률**: 28 / 43 완료 (P0 5/5 ✅, P1 6/6 ✅, P2 6/6 ✅, P3 4/5, P4 7/7 ✅). 전체 43개 세부 단계 (P0 5 / P1 6 / P2 6 / P3 5 / P4 7 / P5 6 / P6 5 / P7 3)
+**진행률**: 29 / 43 완료 (P0 5/5 ✅, P1 6/6 ✅, P2 6/6 ✅, P3 5/5 ✅, P4 7/7 ✅). 전체 43개 세부 단계 (P0 5 / P1 6 / P2 6 / P3 5 / P4 7 / P5 6 / P6 5 / P7 3)
 
 ## 순서와 의존 관계
 - P0 → P1·P2·P3(서로 독립, 병행 가능) → P4 → P5 → P6 → P7

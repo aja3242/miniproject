@@ -16,6 +16,16 @@ def check_credentials() -> bool:
     return False
 
 
+def check_tavily() -> bool:
+    """Tavily 검색 키가 있는지만 확인합니다. 없으면 검색은 ddgs 예비로만 동작합니다."""
+    # 키 값은 앞부분도 출력하지 않고 있음/없음만 알립니다
+    if os.getenv("TAVILY_API_KEY"):
+        print("[OK] TAVILY_API_KEY 있음 (행사 검색: Tavily 기본, 실패 시 ddgs)")
+        return True
+    print("[안내] TAVILY_API_KEY 가 없습니다. 행사 검색은 ddgs(DuckDuckGo 등)로만 동작합니다.")
+    return False
+
+
 def check_bedrock() -> bool:
     """Bedrock 모델을 한 번 호출해 응답을 받는지 확인합니다."""
     from common import make_llm, get_text, LIGHT_MODEL
@@ -30,5 +40,6 @@ def check_bedrock() -> bool:
 
 
 if __name__ == "__main__":
+    check_tavily()
     if check_credentials():
         check_bedrock()

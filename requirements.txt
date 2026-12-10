@@ -28,5 +28,6 @@ langchain-mcp-adapters==0.3.2
 
 # 이 프로젝트 추가 (SERVICE.md 5장)
 streamlit   # 화면
-ddgs        # DuckDuckGo 웹 검색 (키 없음)
+ddgs        # 예비 웹 검색: DuckDuckGo 등 (키 없음)
+langchain-tavily  # 기본 웹 검색: Tavily (키 TAVILY_API_KEY, 무료 월 1,000크레딧)
 httpx       # Open-Meteo 호출
