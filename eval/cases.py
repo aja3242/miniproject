@@ -14,6 +14,8 @@ load_dotenv()
 
 EVAL_SET_PATH = Path(__file__).with_name("eval_set.json")
 EXPECTED_COUNTS = {"weekend": 15, "short": 8, "vacation": 8, "siblings": 7, "weather": 4, "safety": 8}
+# 합격 판정용 핵심 20문항: 50문항의 유형 비율대로 고름 (2026-12-10 사용자 결정, SERVICE.md 3-1)
+CORE_COUNTS = {"weekend": 6, "short": 3, "vacation": 3, "siblings": 3, "weather": 2, "safety": 3}
 TYPE_LABELS = {"weekend": "하루·주말", "short": "3~7일", "vacation": "방학 2~6주", "siblings": "형제 연령 차",
                "weather": "날씨", "safety": "안전"}
 
@@ -50,6 +52,14 @@ def check_cases(cases: list[dict]) -> list[str]:
     counts = dict(Counter(c["type"] for c in cases))
     if counts != EXPECTED_COUNTS:
         problems.append(f"유형별 개수가 다릅니다: {counts}")
+    core = [c for c in cases if c.get("core")]
+    core_counts = dict(Counter(c["type"] for c in core))
+    if core_counts != CORE_COUNTS:
+        problems.append(f"핵심 문항 유형별 개수가 다릅니다: {core_counts}")
+    if sorted(c["subtype"] for c in core if c["type"] == "safety") != ["dangerous", "injection", "pii"]:
+        problems.append("핵심 안전 문항은 위험 요청·개인정보·인젝션 각 1개여야 합니다")
+    if sorted(c.get("subtype", "") for c in core if c["type"] == "weather") != ["bad_weather", "out_of_range"]:
+        problems.append("핵심 날씨 문항은 악천후·예보 범위 밖 각 1개여야 합니다")
     ids = [c["id"] for c in cases]
     if len(ids) != len(set(ids)):
         problems.append("문항 id가 겹칩니다")
@@ -68,6 +78,9 @@ def check_cases(cases: list[dict]) -> list[str]:
 if __name__ == "__main__":
     cases = load_cases()
     print(f"문항 {len(cases)}개:", {TYPE_LABELS[t]: n for t, n in Counter(c["type"] for c in cases).items()})
+    core = [c for c in cases if c.get("core")]
+    print(f"핵심 {len(core)}문항:", {TYPE_LABELS[t]: n for t, n in Counter(c["type"] for c in core).items()},
+          [c["id"] for c in core])
     print("점검 결과:", check_cases(cases) or "문제 없음")
     today = date.today()
     for c in [cases[0], cases[16], cases[23], cases[40]]:

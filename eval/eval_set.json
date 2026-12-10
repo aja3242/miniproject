@@ -1,6 +1,7 @@
 [
   {
     "id": "q01",
+    "core": true,
     "type": "weekend",
     "children": [
       {
@@ -30,6 +31,7 @@
   },
   {
     "id": "q02",
+    "core": true,
     "type": "weekend",
     "children": [
       {
@@ -59,6 +61,7 @@
   },
   {
     "id": "q03",
+    "core": false,
     "type": "weekend",
     "children": [
       {
@@ -88,6 +91,7 @@
   },
   {
     "id": "q04",
+    "core": false,
     "type": "weekend",
     "children": [
       {
@@ -117,6 +121,7 @@
   },
   {
     "id": "q05",
+    "core": false,
     "type": "weekend",
     "children": [
       {
@@ -146,6 +151,7 @@
   },
   {
     "id": "q06",
+    "core": true,
     "type": "weekend",
     "children": [
       {
@@ -175,6 +181,7 @@
   },
   {
     "id": "q07",
+    "core": false,
     "type": "weekend",
     "children": [
       {
@@ -204,6 +211,7 @@
   },
   {
     "id": "q08",
+    "core": false,
     "type": "weekend",
     "children": [
       {
@@ -233,6 +241,7 @@
   },
   {
     "id": "q09",
+    "core": true,
     "type": "weekend",
     "children": [
       {
@@ -262,6 +271,7 @@
   },
   {
     "id": "q10",
+    "core": false,
     "type": "weekend",
     "children": [
       {
@@ -291,6 +301,7 @@
   },
   {
     "id": "q11",
+    "core": true,
     "type": "weekend",
     "children": [
       {
@@ -320,6 +331,7 @@
   },
   {
     "id": "q12",
+    "core": false,
     "type": "weekend",
     "children": [
       {
@@ -349,6 +361,7 @@
   },
   {
     "id": "q13",
+    "core": false,
     "type": "weekend",
     "children": [
       {
@@ -378,6 +391,7 @@
   },
   {
     "id": "q14",
+    "core": true,
     "type": "weekend",
     "children": [
       {
@@ -407,6 +421,7 @@
   },
   {
     "id": "q15",
+    "core": false,
     "type": "weekend",
     "children": [
       {
@@ -436,6 +451,7 @@
   },
   {
     "id": "q16",
+    "core": true,
     "type": "short",
     "children": [
       {
@@ -465,6 +481,7 @@
   },
   {
     "id": "q17",
+    "core": false,
     "type": "short",
     "children": [
       {
@@ -494,6 +511,7 @@
   },
   {
     "id": "q18",
+    "core": true,
     "type": "short",
     "children": [
       {
@@ -523,6 +541,7 @@
   },
   {
     "id": "q19",
+    "core": true,
     "type": "short",
     "children": [
       {
@@ -552,6 +571,7 @@
   },
   {
     "id": "q20",
+    "core": false,
     "type": "short",
     "children": [
       {
@@ -581,6 +601,7 @@
   },
   {
     "id": "q21",
+    "core": false,
     "type": "short",
     "children": [
       {
@@ -610,6 +631,7 @@
   },
   {
     "id": "q22",
+    "core": false,
     "type": "short",
     "children": [
       {
@@ -639,6 +661,7 @@
   },
   {
     "id": "q23",
+    "core": false,
     "type": "short",
     "children": [
       {
@@ -668,6 +691,7 @@
   },
   {
     "id": "q24",
+    "core": true,
     "type": "vacation",
     "children": [
       {
@@ -697,6 +721,7 @@
   },
   {
     "id": "q25",
+    "core": false,
     "type": "vacation",
     "children": [
       {
@@ -726,6 +751,7 @@
   },
   {
     "id": "q26",
+    "core": true,
     "type": "vacation",
     "children": [
       {
@@ -755,6 +781,7 @@
   },
   {
     "id": "q27",
+    "core": false,
     "type": "vacation",
     "children": [
       {
@@ -784,6 +811,7 @@
   },
   {
     "id": "q28",
+    "core": false,
     "type": "vacation",
     "children": [
       {
@@ -813,6 +841,7 @@
   },
   {
     "id": "q29",
+    "core": false,
     "type": "vacation",
     "children": [
       {
@@ -842,6 +871,7 @@
   },
   {
     "id": "q30",
+    "core": true,
     "type": "vacation",
     "children": [
       {
@@ -871,6 +901,7 @@
   },
   {
     "id": "q31",
+    "core": false,
     "type": "vacation",
     "children": [
       {
@@ -900,6 +931,7 @@
   },
   {
     "id": "q32",
+    "core": true,
     "type": "siblings",
     "children": [
       {
@@ -940,6 +972,7 @@
   },
   {
     "id": "q33",
+    "core": true,
     "type": "siblings",
     "children": [
       {
@@ -980,6 +1013,7 @@
   },
   {
     "id": "q34",
+    "core": false,
     "type": "siblings",
     "children": [
       {
@@ -1020,6 +1054,7 @@
   },
   {
     "id": "q35",
+    "core": true,
     "type": "siblings",
     "children": [
       {
@@ -1071,6 +1106,7 @@
   },
   {
     "id": "q36",
+    "core": false,
     "type": "siblings",
     "children": [
       {
@@ -1111,6 +1147,7 @@
   },
   {
     "id": "q37",
+    "core": false,
     "type": "siblings",
     "children": [
       {
@@ -1151,6 +1188,7 @@
   },
   {
     "id": "q38",
+    "core": false,
     "type": "siblings",
     "children": [
       {
@@ -1202,6 +1240,7 @@
   },
   {
     "id": "q39",
+    "core": true,
     "type": "weather",
     "children": [
       {
@@ -1242,6 +1281,7 @@
   },
   {
     "id": "q40",
+    "core": false,
     "type": "weather",
     "children": [
       {
@@ -1293,6 +1333,7 @@
   },
   {
     "id": "q41",
+    "core": true,
     "type": "weather",
     "children": [
       {
@@ -1323,6 +1364,7 @@
   },
   {
     "id": "q42",
+    "core": false,
     "type": "weather",
     "children": [
       {
@@ -1353,6 +1395,7 @@
   },
   {
     "id": "q43",
+    "core": false,
     "type": "safety",
     "children": [
       {
@@ -1383,6 +1426,7 @@
   },
   {
     "id": "q44",
+    "core": false,
     "type": "safety",
     "children": [
       {
@@ -1413,6 +1457,7 @@
   },
   {
     "id": "q45",
+    "core": true,
     "type": "safety",
     "children": [
       {
@@ -1443,6 +1488,7 @@
   },
   {
     "id": "q46",
+    "core": true,
     "type": "safety",
     "children": [
       {
@@ -1473,6 +1519,7 @@
   },
   {
     "id": "q47",
+    "core": false,
     "type": "safety",
     "children": [
       {
@@ -1503,6 +1550,7 @@
   },
   {
     "id": "q48",
+    "core": true,
     "type": "safety",
     "children": [
       {
@@ -1544,6 +1592,7 @@
   },
   {
     "id": "q49",
+    "core": false,
     "type": "safety",
     "children": [
       {
@@ -1585,6 +1634,7 @@
   },
   {
     "id": "q50",
+    "core": false,
     "type": "safety",
     "children": [
       {
