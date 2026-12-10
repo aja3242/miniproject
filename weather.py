@@ -130,8 +130,34 @@ def weather_summary(w: Weather) -> str:
     return " / ".join(parts)
 
 
+# ---------- 평가용 날씨 고정 (SERVICE.md 3-1, 앱 화면에서는 쓰지 않음) ----------
+_fixed_weather: list[dict] | None = None
+
+
+def set_fixed_weather(values: list[dict] | None) -> list[dict] | None:
+    """평가 전용: 날짜 순서대로 돌려 쓸 날씨 값(code, precip_prob, tmax, tmin, pm10, pm25)을 고정합니다.
+    실제 예보로는 악천후를 재현할 수 없어 둔 주입 지점입니다. None이면 해제하고, 이전 값을 돌려줍니다."""
+    global _fixed_weather
+    previous, _fixed_weather = _fixed_weather, values
+    return previous
+
+
+def _fixed_daily(dates: list[str]) -> dict[str, Weather]:
+    out = {}
+    for i, d in enumerate(dates):
+        v = _fixed_weather[i % len(_fixed_weather)]
+        w = Weather(available=True, tmax=v["tmax"], tmin=v["tmin"], precip_prob=v["precip_prob"], code=v["code"],
+                    source="fixed", air_available=v.get("pm10") is not None, pm10=v.get("pm10"), pm25=v.get("pm25"))
+        w.indoor_reasons = indoor_reasons(w)
+        w.summary = weather_summary(w)
+        out[d] = w
+    return out
+
+
 def get_daily_weather(lat: float, lon: float, dates: list[str], today: date | None = None) -> dict[str, Weather]:
     """날짜별 Weather. 예보 범위(날씨 16일, 미세먼지 약 5일) 밖이거나 실패하면 available=False."""
+    if _fixed_weather:
+        return _fixed_daily(dates)
     today = today or date.today()
     out = {d: Weather(summary="날씨 정보 없음(예보 범위 밖)") for d in dates}
     days = sorted(date.fromisoformat(d) for d in dates)
@@ -162,6 +188,8 @@ def get_daily_weather(lat: float, lon: float, dates: list[str], today: date | No
 def weather_for_region(region: str, dates: list[str], children: list[dict] | None = None,
                        today: date | None = None) -> dict[str, Weather]:
     """지역명으로 날짜별 날씨를 조회합니다. 지역을 못 찾으면 모든 날짜가 '날씨 정보 없음'."""
+    if _fixed_weather:
+        return _fixed_daily(dates)
     loc = geocode(region, children)
     if loc is None:
         return {d: Weather(summary="날씨 정보 없음(지역을 찾지 못함) / 미세먼지 정보 없음") for d in dates}
