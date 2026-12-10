@@ -7,6 +7,8 @@ from langchain_core.callbacks import BaseCallbackHandler
 load_dotenv()
 
 CITE_PATTERN = re.compile(r"\[출처: ([^\]]+)\]")
+# tools.wrap_search_results()가 만드는 결과 한 건: "- 제목: …\n  링크: …\n  요약: …"
+EVENT_PATTERN = re.compile(r"- 제목: (.*?)\n  링크: (https?://\S+)\n  요약: (.*?)(?=\n- 제목: |\n<<<검색결과 끝>>>|\Z)", re.S)
 
 
 class ToolRecorder(BaseCallbackHandler):
@@ -16,7 +18,12 @@ class ToolRecorder(BaseCallbackHandler):
     def __init__(self):
         self.tools, self.sources, self.agents = [], [], []
         self.cites: set[str] = set()
-        self.event_urls: set[str] = set()
+        # 링크별 검색 결과 제목·요약: 시간표의 행사 이름·날짜가 실제 검색 내용에 있는지 검사할 때 씁니다
+        self.event_texts: dict[str, str] = {}
+
+    @property
+    def event_urls(self) -> set[str]:
+        return set(self.event_texts)
 
     def on_tool_start(self, serialized, input_str, **kwargs):
         name = (serialized or {}).get("name", "")
@@ -29,4 +36,6 @@ class ToolRecorder(BaseCallbackHandler):
         text = str(getattr(output, "content", output))
         self.sources.append(text[:300])
         self.cites.update(c.strip() for c in CITE_PATTERN.findall(text))
-        self.event_urls.update(re.findall(r"링크: (https?://\S+)", text))
+        for title, url, snippet in EVENT_PATTERN.findall(text):
+            # 같은 링크가 여러 검색에 나오면 내용을 이어 붙입니다
+            self.event_texts[url] = (self.event_texts.get(url, "") + f"\n{title}\n{snippet}").strip()

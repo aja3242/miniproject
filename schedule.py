@@ -35,6 +35,8 @@ class ParentGuide(BaseModel):
 
 class Event(BaseModel):
     url: str = Field(description="웹 검색으로 찾은 행사·장소 출처 링크")
+    name: str = Field(default="", description="검색 결과에 적힌 행사·장소 이름 그대로 (근거 검증에 씀)")
+    permanent: bool = Field(default=False, description="날짜와 상관없이 운영하는 상설 장소면 true (날짜 검증 생략)")
     notice: str = Field(default="", description="방문 전 확인 안내")
 
 

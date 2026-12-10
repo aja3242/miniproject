@@ -62,7 +62,7 @@ def propose_patches(schedule: Schedule, edit_request: str, config: RunnableConfi
             notes.append(f"{item.get('slot_id', '?')}: 변경안 형식 오류 ({str(e)[:80]})")
             continue
         patch = make_patch(schedule, item["slot_id"], after, item.get("reason", ""))
-        problems = check_patch_rules(schedule, patch, children, ages, allowed, urls)
+        problems = check_patch_rules(schedule, patch, children, ages, allowed, urls, rec.event_texts)
         if problems:
             notes.append(f"{item['slot_id']} 변경안 제외: {problems[0]}")
             continue
@@ -73,7 +73,7 @@ def propose_patches(schedule: Schedule, edit_request: str, config: RunnableConfi
 
 
 def check_patch_rules(schedule: Schedule, patch: SlotPatch, children: list[dict], ages: dict[str, int],
-                      allowed: set[str], urls: set[str]) -> list[str]:
+                      allowed: set[str], urls: set[str], event_texts: dict[str, str] | None = None) -> list[str]:
     """변경안 하나를 적용해 보고 시간·안전·인용 규칙을 모두 검사합니다. 감독 문구는 이때 붙입니다."""
     new, errors = apply_patch(schedule, patch, children)
     if errors:
@@ -85,7 +85,8 @@ def check_patch_rules(schedule: Schedule, patch: SlotPatch, children: list[dict]
         return [v.reason for v in violations]
     one_day = Schedule(period_start=day.date, period_end=day.date, children=schedule.children,
                        days=[day.model_copy(update={"slots": [slot]})])
-    cite_errors = check_citations(one_day, allowed, urls)
+    # 이번 수정에서 새로 검색된 행사는 이름·날짜까지, 기존 시간표에 있던 행사는 링크만 확인합니다
+    cite_errors = check_citations(one_day, allowed, urls, event_texts)
     if cite_errors:
         return cite_errors
     if notices:

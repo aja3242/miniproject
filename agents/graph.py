@@ -1,9 +1,11 @@
 # agents/graph.py - 스케줄 생성 바깥 그래프: 입력 가드 → (주간 계획) → Supervisor → 스케줄 변환 → 규칙 검사 → HITL 승인
 """반드시 지켜야 하는 단계(가드레일, 규칙 검사·재생성, 승인)는 LLM 판단이 아니라 그래프 노드로 고정합니다.
 day3 StateGraph, day5 hitl_flow.py(interrupt·Command·SqliteSaver), day7 long_term_memory.py(store) 차용."""
+import html
 import json
 import re
 from contextlib import contextmanager
+from datetime import date
 from typing import Annotated, TypedDict
 
 from dotenv import load_dotenv
@@ -49,6 +51,7 @@ class GenState(TypedDict, total=False):
     draft_text: str                  # composer가 낸 시간표 JSON 텍스트
     allowed_cites: list[str]         # 이번 실행에서 실제 검색된 인용 키 (근거 인용 검증)
     event_urls: list[str]            # 실제 검색된 행사 링크
+    event_texts: dict[str, str]      # 링크별 검색 결과 제목·요약 (행사 이름·날짜 검증)
     search_failed: bool
     schedule: dict
     violations: list[str]
@@ -85,9 +88,80 @@ def extract_json(text: str) -> dict | None:
         return None
 
 
-def check_citations(schedule: Schedule, allowed: set[str], event_urls: set[str]) -> list[str]:
-    """근거 인용 검증: 활동마다 출처 1개 이상, 출처는 이번에 실제 검색된 섹션만, 행사 링크는 실제 검색된 것만."""
+FULL_DATE = re.compile(r"(20\d{2})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})")
+MONTH_DAY = re.compile(r"(?<!\d)(\d{1,2})\s*월\s*(\d{1,2})\s*일")
+RANGE_GAP = re.compile(r"^[\s()（）월화수목금토일요]*[~∼〜\-–][\s]*$")
+
+
+def _normalize(text: str) -> str:
+    """비교용: HTML 엔티티를 풀고 공백·문장부호를 지웁니다 (예: '&lt;팥죽할멈과 호랑이&gt;' → '팥죽할멈과호랑이')."""
+    return re.sub(r"[\W_]+", "", html.unescape(text)).lower()
+
+
+EVENT_DATE_WINDOW = 100   # 행사 이름과 날짜 사이 최대 글자 수
+
+
+def dates_in_text(text: str, year: int) -> list[tuple[int, int, date, date]]:
+    """검색 요약에 적힌 날짜와 기간(A ~ B)을 (시작 위치, 끝 위치, 첫날, 끝날)로 찾습니다.
+    연도가 없는 'M월 D일'은 시간표 연도로 봅니다."""
+    found = []
+    for m in FULL_DATE.finditer(text):
+        found.append((m.start(), m.end(), int(m.group(1)), int(m.group(2)), int(m.group(3))))
+    for m in MONTH_DAY.finditer(text):
+        if not any(s <= m.start() < e for s, e, *_ in found):
+            found.append((m.start(), m.end(), year, int(m.group(1)), int(m.group(2))))
+    found.sort()
+    points = []
+    for s, e, y, mo, d in found:
+        try:
+            points.append((s, e, date(y, mo, d)))
+        except ValueError:
+            continue
+    spans, i = [], 0
+    while i < len(points):
+        s, e, d = points[i]
+        nxt = points[i + 1] if i + 1 < len(points) else None
+        if nxt and RANGE_GAP.match(text[e:nxt[0]]) and d <= nxt[2]:
+            spans.append((s, nxt[1], d, nxt[2]))    # 기간 A ~ B
+            i += 2
+        else:
+            spans.append((s, e, d, d))
+            i += 1
+    return spans
+
+
+def check_event(slot, day: str, text: str) -> str | None:
+    """행사 슬롯의 이름이 그 링크의 검색 요약에 그대로 있는지, 상설 장소가 아니면 그날이 요약의 날짜·기간에 드는지 검사합니다.
+    링크만 실제이고 제목·날짜를 지어낸 경우(2026-12-10 주말 생성 확인에서 발견)를 막습니다."""
+    ev = slot.event
+    name = _normalize(ev.name)
+    if len(name) < 2:
+        return "행사 이름(event.name)이 비어 있습니다. 검색 결과에 적힌 이름을 그대로 넣어야 합니다."
+    if name not in _normalize(text):
+        return f"행사 이름 '{ev.name}'이 검색 결과({ev.url}) 내용에 없습니다."
+    if ev.permanent:
+        return None
+    # 행사 목록 페이지에는 여러 행사의 날짜가 섞여 있어, 그 이름에 딸린 날짜만 봅니다:
+    # 이름 바로 뒤(목록 형식)의 첫 날짜를 우선, 뒤에 없으면 앞쪽의 가장 가까운 날짜(기사 형식)
+    target = date.fromisoformat(day)
+    raw = html.unescape(text)
+    spans = dates_in_text(raw, target.year)
+    pattern = re.compile(r"[\W_]*".join(map(re.escape, name)), re.I)
+    for m in pattern.finditer(raw):
+        after = [sp for sp in spans if 0 <= sp[0] - m.end() <= EVENT_DATE_WINDOW]
+        before = [sp for sp in spans if 0 <= m.start() - sp[1] <= EVENT_DATE_WINDOW]
+        span = after[0] if after else (before[-1] if before else None)
+        if span and span[2] <= target <= span[3]:
+            return None
+    return f"행사 날짜 {day}가 검색 결과({ev.url})의 '{ev.name}' 날짜와 맞지 않거나 확인되지 않습니다."
+
+
+def check_citations(schedule: Schedule, allowed: set[str], event_urls: set[str],
+                    event_texts: dict[str, str] | None = None) -> list[str]:
+    """근거 인용 검증: 활동마다 출처 1개 이상, 출처는 이번에 실제 검색된 섹션만, 행사 링크는 실제 검색된 것만.
+    event_texts에 있는 링크는 행사 이름·날짜가 검색 내용과 맞는지도 봅니다 (없는 링크는 이미 검증된 기존 행사)."""
     errors = []
+    event_texts = event_texts or {}
     for day in schedule.days:
         for s in day.slots:
             if s.kind != "activity":
@@ -100,6 +174,10 @@ def check_citations(schedule: Schedule, allowed: set[str], event_urls: set[str])
                     errors.append(f"{label}: 검색 결과에 없는 출처입니다 ({src.cite()}).")
             if s.event and s.event.url not in event_urls:
                 errors.append(f"{label}: 검색 결과에 없는 행사 링크입니다 ({s.event.url}).")
+            elif s.event and s.event.url in event_texts:
+                problem = check_event(s, day.date, event_texts[s.event.url])
+                if problem:
+                    errors.append(f"{label}: {problem}")
             if not s.domains or len(s.domains) > 3:
                 errors.append(f"{label}: 발달 영역 태그는 1~3개여야 합니다.")
             if not s.parent_guide or len(s.parent_guide.questions) < 2 or not s.parent_guide.tip:
@@ -164,6 +242,7 @@ def research_node(state: GenState, config: RunnableConfig) -> dict:
         "draft_text": last_agent_text(result["messages"], "composer"),
         "allowed_cites": sorted(rec.cites),
         "event_urls": sorted(rec.event_urls),
+        "event_texts": rec.event_texts,
         "search_failed": any("행사 검색 실패" in s or "행사 검색 차단" in s for s in rec.sources),
         "attempts": 0,
         "messages": [AIMessage(content="시간표 초안 작성 완료", name="supervisor")],
@@ -215,7 +294,8 @@ def rule_check_node(state: GenState, config: RunnableConfig) -> dict:
     ages = {c["child_id"]: c["age"] for c in children}
     errors = validate_schedule(sch, children)
     errors += [f"{v.day} '{v.title}': {v.reason}" for v in check_schedule(sch, ages)]
-    errors += check_citations(sch, set(state.get("allowed_cites", [])), set(state.get("event_urls", [])))
+    errors += check_citations(sch, set(state.get("allowed_cites", [])), set(state.get("event_urls", [])),
+                              state.get("event_texts", {}))
     # 실내 전환 사유(비·폭염·한파·미세먼지)가 있는 날의 야외 활동은 위반입니다 (SERVICE.md 3.2)
     for d in sch.days:
         if d.weather and d.weather.indoor_reasons:
@@ -250,7 +330,8 @@ def enforce_node(state: GenState, config: RunnableConfig) -> dict:
     sch = Schedule.model_validate(state["schedule"])
     ages = {c["child_id"]: c["age"] for c in _children_ctx(config)}
     sch, removed = enforce_schedule(sch, ages)
-    bad = check_citations(sch, set(state.get("allowed_cites", [])), set(state.get("event_urls", [])))
+    bad = check_citations(sch, set(state.get("allowed_cites", [])), set(state.get("event_urls", [])),
+                          state.get("event_texts", {}))
     if bad:
         # 인용·가이드가 끝내 맞지 않는 활동도 뺍니다: 근거 없는 활동을 보여 주지 않기 위해
         titles = {b.split("'")[1] for b in bad if "'" in b}
@@ -378,6 +459,36 @@ if __name__ == "__main__":
         print("가짜 출처가 걸렸는가:", any("act_099" in v for v in out["violations"]))
         print("가짜 행사 링크가 걸렸는가:", any("fake.example.com" in v for v in out["violations"]))
         print("실제 출처는 통과했는가:", not any("act_015 소금" in v for v in out["violations"]))
+
+        # 행사 이름·날짜 검증: 실제 검색 요약 모양의 결과를 기록기에 흘려 링크별 내용을 모은 뒤 검사합니다
+        from search import SearchResult
+        from tools import wrap_search_results
+        nxt = sat + timedelta(days=7)
+        listing = "https://www.seongnam.go.kr/tour/tu-pm020101"
+        rec = ToolRecorder()
+        rec.on_tool_end(wrap_search_results([
+            SearchResult(title="이달의 행사 - 요즘성남 - 성남문화관광", url=listing,
+                         snippet=f"진행예정 공연 성남물빛정원 l 피아노 트리오의 아듀 {nxt:%Y.%m.%d}(토) "
+                                 f"진행예정 공연 꿀잼어린이극장 국악체험인형극 &lt;팥죽할멈과 호랑이&gt; {sat:%Y.%m.%d}(토) "
+                                 f"진행예정 전시 겨울 그림책 원화전 {sat:%Y}.{sat.month}.1 ~ {sat:%Y}.{sat.month}.28"),
+            SearchResult(title="성남시청 하늘북카페 이용 안내", url="https://www.seongnam.go.kr/bookcafe",
+                         snippet="성남시청 하늘북카페는 화~일 10:00~18:00 운영합니다."),
+        ]))
+        cases = {
+            "지어낸 공연": Event(url=listing, name="클래식과 국악이 만났을 때"),
+            "날짜 다른 공연": Event(url=listing, name="피아노 트리오의 아듀"),
+            "실제 인형극": Event(url=listing, name="국악체험인형극 <팥죽할멈과 호랑이>"),
+            "기간 전시": Event(url=listing, name="겨울 그림책 원화전"),
+            "상설 북카페": Event(url="https://www.seongnam.go.kr/bookcafe", name="성남시청 하늘북카페", permanent=True),
+        }
+        ev_day = Day(date=sat.isoformat(), slots=[
+            Slot(slot_id=f"d1_e{i}", start=f"{9 + i}:00", end=f"{9 + i}:30", title=title, indoor=True,
+                 domains=["예술경험"], event=ev, parent_guide=guide) for i, (title, ev) in enumerate(cases.items())])
+        ev_sch = Schedule(period_start=sat.isoformat(), period_end=sat.isoformat(), children=["child_demo3"], days=[ev_day])
+        ev_errors = check_citations(ev_sch, set(), rec.event_urls, rec.event_texts)
+        for title in cases:
+            hit = [e for e in ev_errors if f"'{title}'" in e]
+            print(f"  행사 '{title}': {'걸림 - ' + hit[0].split(': ', 1)[1] if hit else '통과'}")
         sys.exit(0)
     if mode == "hitl":
         # P4-6 완료 확인: 저장된 초안을 human_gate 직전에 놓고(update_state) 승인·수정·거절로 재개합니다.

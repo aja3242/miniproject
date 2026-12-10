@@ -113,6 +113,7 @@ miniproject/
 - [x] **P4-5 근거 인용 검증**: `ToolRecorder` 패턴 콜백으로 검색된 `(문서, 섹션)` 수집 → `sources` 대조, 없는 출처면 재생성
   - 완료 확인: 일부러 가짜 출처를 넣은 스케줄이 `rule_check`에서 걸림
   - 진행 메모 (2026-12-10): 확인 통과 (`python -m agents.graph cite`, LLM 없이). 가짜 출처(act_099)와 검색되지 않은 행사 링크가 걸리고 실제 출처는 통과. `check_citations()`는 영역 태그 1~3개, 부모 질문 2개 이상·팁도 함께 검사. 재생성 2회 뒤에도 남으면 `enforce`가 해당 활동을 빼고 안내 문구를 붙임. P4-4 실제 실행에서 composer가 지어낸 출처 5건을 잡아 재생성으로 고친 사례 확인
+  - 보강 (2026-12-10, Tavily 전환 뒤): 실제 행사 목록 링크에 지어낸 공연 이름·날짜가 붙어 통과한 사례 발견 → `ToolRecorder.event_texts`(링크별 검색 제목·요약)와 `check_event()` 추가. `Event.name`(검색 결과 이름 그대로)·`permanent`(상설 장소) 필드, 이름은 요약에 그대로 있어야 하고 날짜는 그 이름 바로 뒤(없으면 앞) 100자 안의 날짜·기간이어야 함. `cite` 모드에 행사 5사례 추가: 지어낸 이름·다른 날짜 걸림, 실제 인형극·기간 전시·상설 북카페 통과
 - [x] **P4-6 HITL과 체크포인트**: `human_gate`에서 `interrupt`, `Command(resume={"decision": "approve" | "modify" | "reject"})`, `SqliteSaver.from_conn_string("checkpoints.sqlite")`, `compile(checkpointer=..., store=...)` (`day5_practice/hitl_flow.py` 차용)
   - 완료 확인: 승인 → approved 버전 저장, 거절 → rejected 기록, 수정 → 초안 유지
   - 진행 메모 (2026-12-10): 확인 통과 (`python -m agents.graph hitl`, LLM 없이 `update_state(as_node="save_draft")`로 human_gate 직전 상태를 만듦). 승인 v1→v2 approved, 수정 v1 draft 유지, 거절 v2 rejected(사유 기록). 멈춘 뒤 그래프를 닫고 다시 열어 재개해도 체크포인트 유지. `open_graph()`가 SqliteSaver + SqliteStore를 함께 열어 `compile(checkpointer, store)`

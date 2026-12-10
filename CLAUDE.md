@@ -27,7 +27,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **외부 호출**: `weather.py`(Open-Meteo 지오코딩 → 일별 예보 16일·미세먼지 약 5일, `indoor_reasons`로 실내 전환) / `search.py`(제공자 순서: `TAVILY_API_KEY`가 있으면 Tavily → 실패·결과 없음이면 `ddgs` `backend="auto"`(1회 재시도), `SearchOutcome.provider`와 외부 요청 로그에 검색엔진 기록, `set_provider(FixedSearch(...))`가 평가용 결과 주입·실패 재현 지점). 실패 시 더미 없이 "정보 없음" 안내만 돌려줍니다.
 - **생성 그래프**(`agents/graph.py`): `input_guard → memory(store) → planner(8일 이상만 주간 테마) → research_and_compose(Supervisor: scout → coach → composer) → to_schedule → rule_check ⇄ fix(composer만, 최대 2회) → enforce → save_draft → human_gate(interrupt)`. `open_graph()`가 SqliteSaver·SqliteStore를 열어 compile합니다. 실행 config는 `agents/context.make_run_config()`로 만듭니다.
 - **Supervisor 함정**: `create_supervisor`는 하위 에이전트의 **마지막 메시지만** 다음 담당에게 넘깁니다. 프롬프트에 "마지막 답에 전체를 쓴다"를 지키지 않으면 composer가 출처를 지어냅니다. 결과 추출은 `last_agent_text()`(handoff 'Transferring back' 메시지 건너뜀).
-- **근거 인용 검증**: `ToolRecorder`(`agents/recorder.py`)가 도구 결과의 `[출처: ...]`와 행사 링크를 모으고, `check_citations()`가 스케줄의 출처·링크가 그 안에 있는지 검사합니다.
+- **근거 인용 검증**: `ToolRecorder`(`agents/recorder.py`)가 도구 결과의 `[출처: ...]`와 행사 링크별 검색 제목·요약(`event_texts`)을 모으고, `check_citations()`가 스케줄의 출처·링크가 그 안에 있는지, `check_event()`가 행사 이름(`Event.name`)이 그 요약에 그대로 있고 날짜가 그 이름에 딸린 날짜·기간인지(상설 장소 `permanent`는 이름만) 검사합니다. 요약 형식은 `tools.wrap_search_results()`와 `recorder.EVENT_PATTERN`이 맞물려 있습니다.
 - **대화 수정**(`agents/editor.py`): 수정 모드 Supervisor → `SlotPatch` → 변경안마다 시간·안전·인용 규칙 검사 → 화면에서 수락 시 `schedule.accept_patch()`가 새 버전 저장.
 - **LLM 없이 도는 확인**: `python -m agents.graph cite`(인용 검증), `python -m agents.graph hitl`(승인·수정·거절과 재시작 후 재개). `weekend`/`long` 모드와 `agents.editor`는 실제 Bedrock을 호출해 한 번에 수 분 걸립니다.
 
