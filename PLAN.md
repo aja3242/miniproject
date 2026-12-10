@@ -107,8 +107,9 @@ miniproject/
 - [x] **P4-4 `agents/graph.py` 생성 그래프**: 바깥 `StateGraph`(핵심 설계 결정의 노드 순서), `to_schedule` 구조화 출력, `rule_check` 실패 시 최대 2회 재생성
   - 완료 확인: 주말 2일 요청에 SERVICE.md 3.10 구조의 스케줄 JSON이 나오고 모든 슬롯에 영역 태그·인용·부모 가이드가 있음
   - 진행 메모 (2026-12-10): 확인 통과. 노드: input_guard → memory(store) → planner → research_and_compose → to_schedule → rule_check ⇄ fix(최대 2회) → enforce → save_draft → human_gate. 주말 2일 활동 9개 모두 영역·실제 검색 인용·부모 질문 3개, 위반 0건. 고친 문제: ① Supervisor는 담당의 마지막 메시지만 넘겨서 코치가 '위 후보'로 끝내면 composer가 출처를 지어냄 → 마지막 답에 전체를 쓰게 프롬프트 보강 ② 재생성은 composer에 요청 맥락·보고를 텍스트로 전달 ③ 빈 날짜·실내 전환 날 야외 활동도 위반 처리 ④ 긴 응답 Bedrock 읽기 시간 초과 → `make_llm()`에 botocore `Config(read_timeout=300, retries)`. 날씨는 LLM 보고가 아니라 API 값을 직접 붙임
-- [ ] **P4-5 근거 인용 검증**: `ToolRecorder` 패턴 콜백으로 검색된 `(문서, 섹션)` 수집 → `sources` 대조, 없는 출처면 재생성
+- [x] **P4-5 근거 인용 검증**: `ToolRecorder` 패턴 콜백으로 검색된 `(문서, 섹션)` 수집 → `sources` 대조, 없는 출처면 재생성
   - 완료 확인: 일부러 가짜 출처를 넣은 스케줄이 `rule_check`에서 걸림
+  - 진행 메모 (2026-12-10): 확인 통과 (`python -m agents.graph cite`, LLM 없이). 가짜 출처(act_099)와 검색되지 않은 행사 링크가 걸리고 실제 출처는 통과. `check_citations()`는 영역 태그 1~3개, 부모 질문 2개 이상·팁도 함께 검사. 재생성 2회 뒤에도 남으면 `enforce`가 해당 활동을 빼고 안내 문구를 붙임. P4-4 실제 실행에서 composer가 지어낸 출처 5건을 잡아 재생성으로 고친 사례 확인
 - [ ] **P4-6 HITL과 체크포인트**: `human_gate`에서 `interrupt`, `Command(resume={"decision": "approve" | "modify" | "reject"})`, `SqliteSaver.from_conn_string("checkpoints.sqlite")`, `compile(checkpointer=..., store=...)` (`day5_practice/hitl_flow.py` 차용)
   - 완료 확인: 승인 → approved 버전 저장, 거절 → rejected 기록, 수정 → 초안 유지
 - [ ] **P4-7 수정 흐름**: 수정 모드 Supervisor → `SlotPatch` 목록 → `schedule.py` 검증 → 수락 시 버전 저장
@@ -138,7 +139,7 @@ miniproject/
 - [ ] **P7-2 문서 정리**: `README.md`(설치·실행·시연 방법, 한글), SERVICE.md의 (Claude 제안) 값 중 바뀐 것과 결정 기록 갱신
 - [ ] **P7-3 최종 점검**: CLAUDE.md 규칙 준수(실습 함수 차용, 첫 줄 주석, 한글 주석, `if __name__ == "__main__":`), 생성물·`.env`가 버전 관리에서 빠졌는지 확인
 
-**진행률**: 25 / 42 완료 (P0 5/5 ✅, P1 6/6 ✅, P2 6/6 ✅, P3 4/4 ✅, P4 4/7). 전체 42개 세부 단계 (P0 5 / P1 6 / P2 6 / P3 4 / P4 7 / P5 6 / P6 5 / P7 3)
+**진행률**: 26 / 42 완료 (P0 5/5 ✅, P1 6/6 ✅, P2 6/6 ✅, P3 4/4 ✅, P4 5/7). 전체 42개 세부 단계 (P0 5 / P1 6 / P2 6 / P3 4 / P4 7 / P5 6 / P6 5 / P7 3)
 
 ## 순서와 의존 관계
 - P0 → P1·P2·P3(서로 독립, 병행 가능) → P4 → P5 → P6 → P7

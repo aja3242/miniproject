@@ -358,6 +358,27 @@ if __name__ == "__main__":
     family = {"region": "성남시 분당구", "transport": "자가용", "max_travel_min": 40, "preference": "상관없음"}
     sat = date.today() + timedelta(days=(5 - date.today().weekday()) % 7)
     mode = sys.argv[1] if len(sys.argv) > 1 else "weekend"
+    if mode == "cite":
+        # P4-5 완료 확인: LLM 없이 rule_check 노드에 가짜 출처·가짜 행사 링크가 든 스케줄을 넣어 봅니다
+        from schedule import Day, Slot, Source, ParentGuide, Event, build_fixed_slots
+        cfg = make_run_config(kids, family, "cite-check")
+        ctx3 = cfg["configurable"]["children"]
+        guide = ParentGuide(questions=["무엇이 보여?", "다음엔 뭘 할까?"], tip="천천히", materials=[])
+        day = Day(date=sat.isoformat(), slots=build_fixed_slots(1, ctx3) + [
+            Slot(slot_id="d1_s01", start="09:00", end="10:00", title="소금 반죽 놀이", activity_id="act_015", indoor=True,
+                 domains=["예술경험"], sources=[Source(doc="활동 카드", section="act_015 소금 반죽 놀이")], parent_guide=guide),
+            Slot(slot_id="d1_s02", start="10:30", end="11:30", title="우주 탐험 놀이", activity_id="act_015", indoor=True,
+                 domains=["자연탐구"], sources=[Source(doc="활동 카드", section="act_099 우주 탐험 놀이")], parent_guide=guide),
+            Slot(slot_id="d1_s03", start="15:30", end="16:30", title="가짜 축제", indoor=True, domains=["사회관계"],
+                 event=Event(url="https://fake.example.com/festival"), parent_guide=guide),
+        ])
+        sch = Schedule(period_start=day.date, period_end=day.date, children=["child_demo3"], days=[day])
+        out = rule_check_node({"schedule": sch.model_dump(), "work_start": day.date, "work_end": day.date,
+                               "allowed_cites": ["활동 카드 > act_015 소금 반죽 놀이"], "event_urls": []}, cfg)
+        print("가짜 출처가 걸렸는가:", any("act_099" in v for v in out["violations"]))
+        print("가짜 행사 링크가 걸렸는가:", any("fake.example.com" in v for v in out["violations"]))
+        print("실제 출처는 통과했는가:", not any("act_015 소금" in v for v in out["violations"]))
+        sys.exit(0)
     if mode == "weekend":
         inputs = {"request": "일요일 오후는 집에서 쉬고 싶어", "period_start": sat.isoformat(),
                   "period_end": (sat + timedelta(days=1)).isoformat()}
