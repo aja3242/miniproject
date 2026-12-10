@@ -1,5 +1,7 @@
 # rag.py - Chroma 검색: 연령·문서 종류·실내 여부 메타데이터 필터 + 유사도 검색
+import threading
 from functools import lru_cache
+
 from dotenv import load_dotenv
 from langchain_aws import BedrockEmbeddings
 from langchain_chroma import Chroma
@@ -11,9 +13,19 @@ load_dotenv()
 
 
 # ---------- 1) 벡터 DB 열기 (day2_practive/load_db.py 방식) ----------
-@lru_cache(maxsize=1)
+_DB_LOCK = threading.Lock()
+
+
 def get_db() -> Chroma:
-    """적재된 chroma_db를 엽니다. 처음 부를 때 한 번만 만들어 재사용합니다."""
+    """적재된 chroma_db를 엽니다. 처음 부를 때 한 번만 만들어 재사용합니다.
+    에이전트가 도구를 동시에 여러 번 부르면 스레드 여러 개가 Chroma 클라이언트를 동시에 만들다
+    'Could not connect to tenant' 오류가 나므로 잠금으로 한 번만 열게 합니다."""
+    with _DB_LOCK:
+        return _open_db()
+
+
+@lru_cache(maxsize=1)
+def _open_db() -> Chroma:
     embeddings = BedrockEmbeddings(
         model_id="amazon.titan-embed-text-v2:0",
         region_name="us-east-1",

@@ -12,6 +12,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## 개발 명령 (Windows PowerShell, 프로젝트 전용 `.venv`, Python 3.14)
 - 한글 출력이 깨지지 않게 먼저: `$env:PYTHONIOENCODING='utf-8'; [Console]::OutputEncoding=[Text.Encoding]::UTF8`
 - 테스트 프레임워크·린터는 없습니다. **모듈마다 `__main__` 단독 실행 시나리오가 PLAN.md의 "완료 확인"** 입니다: `.\.venv\Scripts\python.exe -W ignore schedule.py` (`-W ignore`는 langchain-community 경고 숨김)
+- `agents/` 안의 모듈은 프로젝트 루트에서 패키지로 실행: `.\.venv\Scripts\python.exe -W ignore -m agents.scout`
 - 자격 증명·Bedrock 연결 확인: `check_env.py` (`.env`는 내용을 읽지 말 것)
 - RAG 재적재: `docs/*.md`를 고치면 `build_chroma.py`를 다시 실행 (`chroma_db/`를 지우고 새로 만듦, 청크 82개 기준)
 - 실제 Bedrock·Open-Meteo·웹 검색을 호출하는 모듈: `safety.py`(LLM 판별), `weather.py`, `search.py`, `tools.py`, `rag.py`. 자체 점검에서 만든 임시 sqlite는 스스로 지웁니다.

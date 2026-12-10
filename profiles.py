@@ -92,7 +92,7 @@ def child_context(child: dict, on: date) -> dict:
         "age_label": f"{years}세 {months}개월",
         "interests": child["interests"],
         "goal_domains": child["goal_domains"],
-        "routine": child["routine"],
+        "routine": child.get("routine") or default_routine(years),   # 일과가 비어 있으면 연령대 기본값
     }
 
 
