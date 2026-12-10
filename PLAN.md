@@ -113,8 +113,9 @@ miniproject/
 - [x] **P4-6 HITL과 체크포인트**: `human_gate`에서 `interrupt`, `Command(resume={"decision": "approve" | "modify" | "reject"})`, `SqliteSaver.from_conn_string("checkpoints.sqlite")`, `compile(checkpointer=..., store=...)` (`day5_practice/hitl_flow.py` 차용)
   - 완료 확인: 승인 → approved 버전 저장, 거절 → rejected 기록, 수정 → 초안 유지
   - 진행 메모 (2026-12-10): 확인 통과 (`python -m agents.graph hitl`, LLM 없이 `update_state(as_node="save_draft")`로 human_gate 직전 상태를 만듦). 승인 v1→v2 approved, 수정 v1 draft 유지, 거절 v2 rejected(사유 기록). 멈춘 뒤 그래프를 닫고 다시 열어 재개해도 체크포인트 유지. `open_graph()`가 SqliteSaver + SqliteStore를 함께 열어 `compile(checkpointer, store)`
-- [ ] **P4-7 수정 흐름**: 수정 모드 Supervisor → `SlotPatch` 목록 → `schedule.py` 검증 → 수락 시 버전 저장
+- [x] **P4-7 수정 흐름**: 수정 모드 Supervisor → `SlotPatch` 목록 → `schedule.py` 검증 → 수락 시 버전 저장
   - 완료 확인: "일요일 오후는 실내로 바꿔줘"에 일요일 오후 야외 슬롯만 바뀌는 변경안이 나옴
+  - 진행 메모 (2026-12-10): 확인 통과 (`python -m agents.editor`). 오전·오후 모두 야외인 일요일 초안에서 오후 d1_s02(놀이터)만 실내 그림자 놀이로 바꾸는 변경안 1건, 오전 슬롯은 그대로. 수락 시 v2 저장. `agents/editor.py`: 수정 요청 길이·가드 검사 → 수정 모드 Supervisor → 변경안마다 시간·안전·인용·실내 전환 규칙 검사(통과한 것만 제시), 감독 문구 부착
 
 ## P5. Streamlit 화면 (6)
 - [ ] **P5-1 앱 뼈대와 사이드바**: `app.py`, 아이 프로필 추가·수정·삭제, 기본 일과 편집, 가족 지역·이동 조건, 하단 "교육용 예시 자료 기반" 문구
@@ -140,7 +141,7 @@ miniproject/
 - [ ] **P7-2 문서 정리**: `README.md`(설치·실행·시연 방법, 한글), SERVICE.md의 (Claude 제안) 값 중 바뀐 것과 결정 기록 갱신
 - [ ] **P7-3 최종 점검**: CLAUDE.md 규칙 준수(실습 함수 차용, 첫 줄 주석, 한글 주석, `if __name__ == "__main__":`), 생성물·`.env`가 버전 관리에서 빠졌는지 확인
 
-**진행률**: 27 / 42 완료 (P0 5/5 ✅, P1 6/6 ✅, P2 6/6 ✅, P3 4/4 ✅, P4 6/7). 전체 42개 세부 단계 (P0 5 / P1 6 / P2 6 / P3 4 / P4 7 / P5 6 / P6 5 / P7 3)
+**진행률**: 28 / 42 완료 (P0 5/5 ✅, P1 6/6 ✅, P2 6/6 ✅, P3 4/4 ✅, P4 7/7 ✅). 전체 42개 세부 단계 (P0 5 / P1 6 / P2 6 / P3 4 / P4 7 / P5 6 / P6 5 / P7 3)
 
 ## 순서와 의존 관계
 - P0 → P1·P2·P3(서로 독립, 병행 가능) → P4 → P5 → P6 → P7

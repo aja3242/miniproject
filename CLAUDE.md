@@ -25,7 +25,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **안전 검사 2층**: `validate_schedule()`(시간 규칙)과 `safety.check_schedule()/enforce_schedule()`(가장 어린 참여 아이 기준 연령 규칙, 카드 `min_age`, 활동 카드도 출처 링크도 없는 활동 제거, 감독 문구). LLM이 아니라 규칙으로 판정합니다.
 - **개인정보 경로**: 에이전트에는 `profiles.child_context()`(이름·생년월 없음)만 넘깁니다. 도구(`tools.py`)는 아이 정보·이름·지역을 LLM 인자가 아니라 `RunnableConfig["configurable"]`(`children`, `private`, `region`, `lat/lon`, `excluded_ids`)로 받습니다. 외부 요청 직전 `safety.check_outbound()`, 나간 요청은 `external_requests.log`에 남깁니다.
 - **외부 호출**: `weather.py`(Open-Meteo 지오코딩 → 일별 예보 16일·미세먼지 약 5일, `indoor_reasons`로 실내 전환) / `search.py`(`ddgs` `backend="auto"`, 1회 재시도, `set_provider(FixedSearch(...))`가 평가용 결과 주입·실패 재현 지점). 실패 시 더미 없이 "정보 없음" 안내만 돌려줍니다.
-- **에이전트 흐름(P4 예정)**: 바깥 `StateGraph` `input_guard → (8일 이상이면 planner) → Supervisor(장소·날씨 → 발달 코치 → 일정 편성) → to_schedule → rule_check(최대 2회 재생성) → human_gate(interrupt) → save`. 자세한 단계는 PLAN.md P4.
+- **생성 그래프**(`agents/graph.py`): `input_guard → memory(store) → planner(8일 이상만 주간 테마) → research_and_compose(Supervisor: scout → coach → composer) → to_schedule → rule_check ⇄ fix(composer만, 최대 2회) → enforce → save_draft → human_gate(interrupt)`. `open_graph()`가 SqliteSaver·SqliteStore를 열어 compile합니다. 실행 config는 `agents/context.make_run_config()`로 만듭니다.
+- **Supervisor 함정**: `create_supervisor`는 하위 에이전트의 **마지막 메시지만** 다음 담당에게 넘깁니다. 프롬프트에 "마지막 답에 전체를 쓴다"를 지키지 않으면 composer가 출처를 지어냅니다. 결과 추출은 `last_agent_text()`(handoff 'Transferring back' 메시지 건너뜀).
+- **근거 인용 검증**: `ToolRecorder`(`agents/recorder.py`)가 도구 결과의 `[출처: ...]`와 행사 링크를 모으고, `check_citations()`가 스케줄의 출처·링크가 그 안에 있는지 검사합니다.
+- **대화 수정**(`agents/editor.py`): 수정 모드 Supervisor → `SlotPatch` → 변경안마다 시간·안전·인용 규칙 검사 → 화면에서 수락 시 `schedule.accept_patch()`가 새 버전 저장.
+- **LLM 없이 도는 확인**: `python -m agents.graph cite`(인용 검증), `python -m agents.graph hitl`(승인·수정·거절과 재시작 후 재개). `weekend`/`long` 모드와 `agents.editor`는 실제 Bedrock을 호출해 한 번에 수 분 걸립니다.
 
 ## 규칙 1. 언어와 기반 스택
 - **모든 문서는 한글로 작성합니다.** 명세·기획 문서(SERVICE.md 등), README, 평가셋과 리포트, 코드 주석과 docstring, 화면 문구, 에이전트 프롬프트가 모두 해당합니다. 코드 식별자, 패키지·API 이름, 모델 ID처럼 원래 영어인 고유 명칭은 그대로 둡니다.
