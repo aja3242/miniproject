@@ -78,3 +78,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - 아이 이름·생년월은 외부 요청(웹 검색, 날씨 API)에 넣지 않습니다. 검색 결과와 LLM 출력은 데이터로만 다룹니다 (SERVICE.md 3.8).
 - 에이전트 생성 함수는 `llm=None` 인자로 모델을 바꿔 끼울 수 있게 만들고, 모듈을 임포트하는 것만으로 실제 모델을 만들지 않습니다. 실습 코드처럼 모듈 최상단에서 `llm = ChatBedrockConverse(...)`를 만드는 대신 `make_worker_llm()` 같은 생성 함수를 씁니다 (`final_scenario.py`의 `make_worker_llm` 패턴).
 - `chroma_db/`, `checkpoints.sqlite`, `app.sqlite`, `guard_audit.log`, `trace.jsonl` 같은 생성물과 `.env`는 버전 관리에 넣지 않습니다.
+
+## 규칙 5. git 커밋과 push
+- 원격: `origin` = `https://github.com/aja3242/miniproject.git`, 브랜치 `main`. 저장소는 **SHA-256 해시 형식**이라 새로 clone·init할 때 `--object-format=sha256`이 필요합니다.
+- **작은 단계(PLAN.md의 세부 단계, 예: P4-1)를 마칠 때마다 커밋**합니다. 완료 확인을 통과하고 PLAN.md 체크와 진행 메모를 갱신한 뒤, 그 변경까지 같은 커밋에 넣습니다.
+- **큰 단계(P0~P7, 예: P4 전체)를 모두 마치면 `git push`** 합니다. 작은 단계 커밋만으로는 push하지 않습니다.
+- 커밋 메시지는 한글로 쓰고, 첫 줄에 단계 번호를 붙입니다 (예: `P4-1 하위 에이전트 3개`). 본문에 바뀐 파일과 확인 결과를 짧게 적습니다.
+- 커밋 전에 `git status`로 `.env`·자격 증명·생성물(DB, 로그)이 스테이징되지 않았는지 확인합니다. 보안 관련 파일 패턴은 `.gitignore`에 추가해 막습니다.
+- 작성자 설정은 저장소 로컬(`aja3242`, GitHub noreply 이메일)을 씁니다. 실제 이메일을 커밋에 넣지 않습니다.
