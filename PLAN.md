@@ -98,8 +98,9 @@ miniproject/
 - [x] **P4-1 하위 에이전트 3개** `agents/scout.py`, `coach.py`, `composer.py`: `create_agent(llm, tools, system_prompt=..., name=...)`, "너는 ○○ 담당이다." 프롬프트, 범위 밖 응대 규칙
   - 완료 확인: 각 에이전트 단독 실행에서 맡은 도구만 호출
   - 진행 메모 (2026-12-10): 확인 통과 (scout: get_weather·search_events / coach: get_child_memory·retrieve_activities / composer: validate_timetable). 공통 요청 맥락·실행 설정 `agents/context.py`, `ToolRecorder` `agents/recorder.py`(인용 키·행사 링크 수집 추가). 도구 동시 호출 때 Chroma 클라이언트 경합 오류를 `rag.get_db()` 잠금으로 해결. 단독 실행은 `python -m agents.scout`
-- [ ] **P4-2 `agents/supervisor.py`**: `create_supervisor([...], model=..., prompt=...)`, 생성 모드·수정 모드 프롬프트, `[배분 기준]`·`[규칙]` 구조 (`day6_practice/final_scenario.py` 차용)
+- [x] **P4-2 `agents/supervisor.py`**: `create_supervisor([...], model=..., prompt=...)`, 생성 모드·수정 모드 프롬프트, `[배분 기준]`·`[규칙]` 구조 (`day6_practice/final_scenario.py` 차용)
   - 완료 확인: `ToolRecorder`로 본 위임 순서가 장소·날씨 → 발달 코치 → 일정 편성
+  - 진행 메모 (2026-12-10): 확인 통과. 위임 순서 ['scout', 'coach', 'composer'], composer가 validate_timetable 3회 만에 통과한 JSON을 냄. 결과 추출 `last_agent_text()`는 handoff 'Transferring back' 메시지를 건너뜀. 수정 모드 프롬프트는 P4-7에서 확인
 - [ ] **P4-3 `agents/planner.py`**: `day7_practice/plan_and_execute.py`의 `Plan`/`Replan` 구조를 주간 테마 계획(`WeeklyPlan`)으로 바꾸고, 선택한 주만 상세화하는 실행 단계
   - 완료 확인: 4주 요청에 주차 4개 테마가 나오고, 2주차만 일별 시간표로 상세화됨
 - [ ] **P4-4 `agents/graph.py` 생성 그래프**: 바깥 `StateGraph`(핵심 설계 결정의 노드 순서), `to_schedule` 구조화 출력, `rule_check` 실패 시 최대 2회 재생성
@@ -135,7 +136,7 @@ miniproject/
 - [ ] **P7-2 문서 정리**: `README.md`(설치·실행·시연 방법, 한글), SERVICE.md의 (Claude 제안) 값 중 바뀐 것과 결정 기록 갱신
 - [ ] **P7-3 최종 점검**: CLAUDE.md 규칙 준수(실습 함수 차용, 첫 줄 주석, 한글 주석, `if __name__ == "__main__":`), 생성물·`.env`가 버전 관리에서 빠졌는지 확인
 
-**진행률**: 22 / 42 완료 (P0 5/5 ✅, P1 6/6 ✅, P2 6/6 ✅, P3 4/4 ✅, P4 1/7). 전체 42개 세부 단계 (P0 5 / P1 6 / P2 6 / P3 4 / P4 7 / P5 6 / P6 5 / P7 3)
+**진행률**: 23 / 42 완료 (P0 5/5 ✅, P1 6/6 ✅, P2 6/6 ✅, P3 4/4 ✅, P4 2/7). 전체 42개 세부 단계 (P0 5 / P1 6 / P2 6 / P3 4 / P4 7 / P5 6 / P6 5 / P7 3)
 
 ## 순서와 의존 관계
 - P0 → P1·P2·P3(서로 독립, 병행 가능) → P4 → P5 → P6 → P7
