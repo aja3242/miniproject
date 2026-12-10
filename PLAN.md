@@ -97,7 +97,7 @@ miniproject/
   - 완료 확인: 키가 있을 때 "성남 유아 체험 12월"이 Tavily 결과(링크 포함)로 나오고, 키를 빼면 ddgs로 넘어가며 로그에 제공자가 남음. 이름이 든 검색어는 두 제공자 모두 보내기 전에 차단
   - 진행 메모 (2026-12-10): 확인 통과 (`python search.py`). Tavily 1회 호출로 5건(성남시 산림복지·육아종합지원센터 등 실제 링크), Tavily 실패 재현 시 ddgs로 넘어가 5건, 키 없으면 제공자 순서 `['ddgs']`, 이름 든 검색어 차단, 고정 결과 실패 재현은 2회 호출 뒤 안내. 외부 요청 로그에 `search:tavily`/`search:ddgs` 기록. `langchain-tavily` 0.2.18 설치 후 `agents.graph cite`·`hitl` 재확인 통과. 재시도는 ddgs에만 두고 Tavily는 실패 즉시 예비로(크레딧 절약), 결과 0건이어도 예비 검색으로 넘어감
 
-## P4. 에이전트와 그래프 (7)
+## P4. 에이전트와 그래프 (8)
 - [x] **P4-1 하위 에이전트 3개** `agents/scout.py`, `coach.py`, `composer.py`: `create_agent(llm, tools, system_prompt=..., name=...)`, "너는 ○○ 담당이다." 프롬프트, 범위 밖 응대 규칙
   - 완료 확인: 각 에이전트 단독 실행에서 맡은 도구만 호출
   - 진행 메모 (2026-12-10): 확인 통과 (scout: get_weather·search_events / coach: get_child_memory·retrieve_activities / composer: validate_timetable). 공통 요청 맥락·실행 설정 `agents/context.py`, `ToolRecorder` `agents/recorder.py`(인용 키·행사 링크 수집 추가). 도구 동시 호출 때 Chroma 클라이언트 경합 오류를 `rag.get_db()` 잠금으로 해결. 단독 실행은 `python -m agents.scout`
@@ -120,6 +120,9 @@ miniproject/
 - [x] **P4-7 수정 흐름**: 수정 모드 Supervisor → `SlotPatch` 목록 → `schedule.py` 검증 → 수락 시 버전 저장
   - 완료 확인: "일요일 오후는 실내로 바꿔줘"에 일요일 오후 야외 슬롯만 바뀌는 변경안이 나옴
   - 진행 메모 (2026-12-10): 확인 통과 (`python -m agents.editor`). 오전·오후 모두 야외인 일요일 초안에서 오후 d1_s02(놀이터)만 실내 그림자 놀이로 바꾸는 변경안 1건, 오전 슬롯은 그대로. 수락 시 v2 저장. `agents/editor.py`: 수정 요청 길이·가드 검사 → 수정 모드 Supervisor → 변경안마다 시간·안전·인용·실내 전환 규칙 검사(통과한 것만 제시), 감독 문구 부착
+- [x] **P4-8 맞는 행사 없음 안내** (2026-12-10 추가, SERVICE.md 3.8): `config.EVENT_REQUEST_WORDS`(행사·외출 핵심어) 추가, `graph.event_notice()`를 `enforce` 노드 끝에서 호출. 요청에 핵심어가 있고 최종 시간표에 `event` 슬롯이 없으며 검색이 실패하지 않았으면 안내 문구 추가
+  - 완료 확인 (`python -m agents.graph cite`, LLM 없이): ① 행사 요청 + 행사 없음 → 안내 붙음 ② 행사 요청 + 행사 있음 → 안내 없음 ③ 행사 요청 없음 → 안내 없음 ④ 검색 실패 → 이 안내 없음
+  - 진행 메모 (2026-12-10): 확인 통과. 실제 `enforce_node`에 4사례를 넣어 모두 기대대로(①만 안내). 규칙 6 순서(SERVICE.md 3.8·6장 → PLAN → 구현)로 진행한 첫 단계. 핵심어 단순 포함 판정이라 '나가지 말자' 같은 부정 표현에도 안내가 붙을 수 있음(안내만 붙고 시간표는 바뀌지 않아 영향 작음)
 
 ## P5. Streamlit 화면 (6)
 - [ ] **P5-1 앱 뼈대와 사이드바**: `app.py`, 아이 프로필 추가·수정·삭제, 기본 일과 편집, 가족 지역·이동 조건, 하단 "교육용 예시 자료 기반" 문구
@@ -145,7 +148,7 @@ miniproject/
 - [ ] **P7-2 문서 정리**: `README.md`(설치·실행·시연 방법, 한글), SERVICE.md의 (Claude 제안) 값 중 바뀐 것과 결정 기록 갱신
 - [ ] **P7-3 최종 점검**: CLAUDE.md 규칙 준수(실습 함수 차용, 첫 줄 주석, 한글 주석, `if __name__ == "__main__":`), 생성물·`.env`가 버전 관리에서 빠졌는지 확인
 
-**진행률**: 29 / 43 완료 (P0 5/5 ✅, P1 6/6 ✅, P2 6/6 ✅, P3 5/5 ✅, P4 7/7 ✅). 전체 43개 세부 단계 (P0 5 / P1 6 / P2 6 / P3 5 / P4 7 / P5 6 / P6 5 / P7 3)
+**진행률**: 30 / 44 완료 (P0 5/5 ✅, P1 6/6 ✅, P2 6/6 ✅, P3 5/5 ✅, P4 8/8 ✅). 전체 44개 세부 단계 (P0 5 / P1 6 / P2 6 / P3 5 / P4 8 / P5 6 / P6 5 / P7 3)
 
 ## 순서와 의존 관계
 - P0 → P1·P2·P3(서로 독립, 병행 가능) → P4 → P5 → P6 → P7

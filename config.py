@@ -75,6 +75,8 @@ EXTERNAL_TIMEOUT_SEC = 10
 SEARCH_MAX_RESULTS = 5
 SEARCH_RETRIES = 1             # DuckDuckGo 실패 시 재시도 횟수
 SEARCH_RETRY_DELAY_SEC = 2
+# 요청에 이 말이 있는데 최종 시간표에 행사가 없으면 '맞는 행사 없음' 안내를 붙입니다 (SERVICE.md 3.8, 2026-12-10)
+EVENT_REQUEST_WORDS = ["행사", "공연", "축제", "전시", "체험", "박람회", "인형극", "뮤지컬", "외출", "나들이", "나가"]
 EVENT_NOTICE = "방문 전 운영 여부·예약을 확인하세요"
 TRAVEL_NOTICE = "편도 최대 {minutes}분 기준, 실제 이동 시간 확인 필요"
 

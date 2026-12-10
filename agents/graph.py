@@ -24,7 +24,8 @@ from agents.planner import make_weekly_plan, replan_weeks
 from agents.recorder import ToolRecorder
 from agents.supervisor import make_supervisor, last_agent_text
 from common import make_llm, get_text
-from config import (CHECKPOINT_DB_PATH, STORE_DB_PATH, DETAIL_THRESHOLD_DAYS, MAX_REGEN_ATTEMPTS)
+from config import (CHECKPOINT_DB_PATH, STORE_DB_PATH, DETAIL_THRESHOLD_DAYS, MAX_REGEN_ATTEMPTS,
+                    EVENT_REQUEST_WORDS)
 from memory import preferences, memory_prompt, memory_notes
 from safety import input_guard, refusal_message, check_request_limits, check_schedule, enforce_schedule
 from schedule import Schedule, WeeklyTheme, iter_dates, validate_schedule, save_new, save_version, load, approve, reject
@@ -339,7 +340,25 @@ def enforce_node(state: GenState, config: RunnableConfig) -> dict:
             d.slots = [s for s in d.slots if not (s.kind == "activity" and s.title in titles)]
     if removed or bad:
         sch.notices.append(f"규칙 검사로 활동 {len(removed) + len(bad)}건을 뺐습니다. 수정 요청으로 다른 활동을 넣을 수 있습니다.")
+    # 검증에서 행사가 빠진 뒤에 판정해야 하므로 enforce 마지막에 둡니다
+    notice = event_notice(state.get("request", ""), sch, state.get("search_failed", False))
+    if notice:
+        sch.notices.append(notice)
     return {"schedule": sch.model_dump()}
+
+
+NO_EVENT_NOTICE = ("요청하신 기간에 날짜가 맞는 지역 행사를 검색 결과에서 확인하지 못해 집·동네 활동으로 계획했습니다. "
+                   "알고 계신 행사가 있으면 수정 요청으로 넣어 주세요.")
+
+
+def event_notice(request: str, sch: Schedule, search_failed: bool) -> str | None:
+    """부모가 행사·외출을 원했는데 최종 시간표에 웹 검색 행사가 없으면 안내 문구를 돌려줍니다 (SERVICE.md 3.8).
+    검색 자체가 실패·차단된 경우는 to_schedule에서 '행사 검색 실패' 안내를 이미 붙이므로 돌려주지 않습니다."""
+    if search_failed or not any(w in request for w in EVENT_REQUEST_WORDS):
+        return None
+    if any(s.event for d in sch.days for s in d.slots):
+        return None
+    return NO_EVENT_NOTICE
 
 
 def save_draft_node(state: GenState, config: RunnableConfig) -> dict:
@@ -489,6 +508,23 @@ if __name__ == "__main__":
         for title in cases:
             hit = [e for e in ev_errors if f"'{title}'" in e]
             print(f"  행사 '{title}': {'걸림 - ' + hit[0].split(': ', 1)[1] if hit else '통과'}")
+
+        # P4-8 완료 확인: enforce 노드가 '맞는 행사 없음' 안내를 붙이는 조건
+        plain = Day(date=sat.isoformat(), slots=[day.slots[-3]])                 # 활동 카드 활동만 (소금 반죽)
+        with_event = Day(date=sat.isoformat(), slots=[ev_day.slots[2]])          # 실제 인형극 행사
+        base_state = {"allowed_cites": ["활동 카드 > act_015 소금 반죽 놀이"], "event_urls": sorted(rec.event_urls),
+                      "event_texts": rec.event_texts}
+        notice_cases = [
+            ("행사 요청 + 행사 없음", "토요일엔 체험 행사에 가고 싶어", plain, False, True),
+            ("행사 요청 + 행사 있음", "토요일엔 체험 행사에 가고 싶어", with_event, False, False),
+            ("행사 요청 없음", "주말엔 집에서 쉬고 싶어", plain, False, False),
+            ("검색 실패", "토요일엔 체험 행사에 가고 싶어", plain, True, False),
+        ]
+        for label, req, d, failed, expect in notice_cases:
+            s = Schedule(period_start=d.date, period_end=d.date, children=["child_demo3"], days=[d])
+            got = enforce_node({**base_state, "request": req, "search_failed": failed, "schedule": s.model_dump()}, cfg)
+            has = NO_EVENT_NOTICE in got["schedule"]["notices"]
+            print(f"  안내 '{label}': {'붙음' if has else '없음'} ({'기대대로' if has == expect else '기대와 다름'})")
         sys.exit(0)
     if mode == "hitl":
         # P4-6 완료 확인: 저장된 초안을 human_gate 직전에 놓고(update_state) 승인·수정·거절로 재개합니다.
