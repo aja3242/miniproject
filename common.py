@@ -1,4 +1,5 @@
 # common.py - 모델 상수, LLM 생성 함수, 응답 텍스트 추출 (모든 모듈이 import)
+from botocore.config import Config
 from dotenv import load_dotenv
 from langchain_aws import ChatBedrockConverse
 
@@ -20,8 +21,13 @@ def get_text(message):
 
 def make_llm(model: str = MODEL) -> ChatBedrockConverse:
     """LLM을 만들어 돌려줍니다 (day6 final_scenario.py의 make_worker_llm 패턴).
-    모듈 최상단에서 llm을 만들지 않고 이 함수를 불러, 임포트만으로 실제 모델이 생기지 않게 합니다."""
-    return ChatBedrockConverse(model=model, region_name=REGION, temperature=0)
+    모듈 최상단에서 llm을 만들지 않고 이 함수를 불러, 임포트만으로 실제 모델이 생기지 않게 합니다.
+    실습에 없는 config 인자: 7일치 활동 후보·시간표 JSON처럼 긴 응답은 botocore 기본 읽기 제한(60초)을
+    넘겨 ReadTimeoutError가 나서, 읽기 제한을 늘리고 일시 오류는 재시도합니다."""
+    return ChatBedrockConverse(model=model, region_name=REGION, temperature=0, config=BEDROCK_CONFIG)
+
+
+BEDROCK_CONFIG = Config(read_timeout=300, connect_timeout=10, retries={"max_attempts": 3, "mode": "adaptive"})
 
 
 if __name__ == "__main__":

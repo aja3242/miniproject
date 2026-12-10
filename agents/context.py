@@ -25,6 +25,7 @@ def make_run_config(children: list[dict], family: dict | None, thread_id: str,
             "thread_id": thread_id,
             "children": [child_context(c, on) for c in children],
             "private": [{"name": c["name"], "birth_ym": c["birth_ym"]} for c in children],
+            "family": {k: v for k, v in family.items() if k != "id"},   # 요청 맥락용 (지역·이동·선호)
             "region": family.get("region", ""),
             "lat": family.get("lat"),
             "lon": family.get("lon"),
