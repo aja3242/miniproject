@@ -379,6 +379,26 @@ if __name__ == "__main__":
         print("가짜 행사 링크가 걸렸는가:", any("fake.example.com" in v for v in out["violations"]))
         print("실제 출처는 통과했는가:", not any("act_015 소금" in v for v in out["violations"]))
         sys.exit(0)
+    if mode == "hitl":
+        # P4-6 완료 확인: 저장된 초안을 human_gate 직전에 놓고(update_state) 승인·수정·거절로 재개합니다.
+        # 멈춘 뒤 그래프를 닫았다 다시 열어 재개해 체크포인트(SqliteSaver)가 남는지도 봅니다.
+        from schedule import Day, list_versions
+        cfg_base = make_run_config(kids, family, "hitl")
+        for answer in [{"decision": "approve"}, {"decision": "modify"},
+                       {"decision": "reject", "reason": "이번 주는 일정이 바뀜"}]:
+            draft = save_new(Schedule(period_start=sat.isoformat(), period_end=sat.isoformat(),
+                                      children=["child_demo3"], days=[Day(date=sat.isoformat())]))
+            cfg = {**cfg_base, "configurable": {**cfg_base["configurable"],
+                                                "thread_id": f"hitl-{answer['decision']}-{draft.schedule_id}"}}
+            with open_graph() as graph:
+                graph.update_state(cfg, {"schedule": draft.model_dump()}, as_node="save_draft")
+                graph.invoke(None, cfg)
+                print(f"\n[{answer['decision']}] 승인 요청:", graph.get_state(cfg).tasks[0].interrupts[0].value)
+            with open_graph() as graph:      # 앱을 다시 켠 상황
+                result = graph.invoke(Command(resume=answer), cfg)
+                print(f"  재개 후 상태: {result['schedule']['status']} v{result['schedule']['version']}, "
+                      f"버전 기록 {[(v['version'], v['status'], v['reason']) for v in list_versions(draft.schedule_id)]}")
+        sys.exit(0)
     if mode == "weekend":
         inputs = {"request": "일요일 오후는 집에서 쉬고 싶어", "period_start": sat.isoformat(),
                   "period_end": (sat + timedelta(days=1)).isoformat()}

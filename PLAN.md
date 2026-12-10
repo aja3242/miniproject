@@ -110,8 +110,9 @@ miniproject/
 - [x] **P4-5 근거 인용 검증**: `ToolRecorder` 패턴 콜백으로 검색된 `(문서, 섹션)` 수집 → `sources` 대조, 없는 출처면 재생성
   - 완료 확인: 일부러 가짜 출처를 넣은 스케줄이 `rule_check`에서 걸림
   - 진행 메모 (2026-12-10): 확인 통과 (`python -m agents.graph cite`, LLM 없이). 가짜 출처(act_099)와 검색되지 않은 행사 링크가 걸리고 실제 출처는 통과. `check_citations()`는 영역 태그 1~3개, 부모 질문 2개 이상·팁도 함께 검사. 재생성 2회 뒤에도 남으면 `enforce`가 해당 활동을 빼고 안내 문구를 붙임. P4-4 실제 실행에서 composer가 지어낸 출처 5건을 잡아 재생성으로 고친 사례 확인
-- [ ] **P4-6 HITL과 체크포인트**: `human_gate`에서 `interrupt`, `Command(resume={"decision": "approve" | "modify" | "reject"})`, `SqliteSaver.from_conn_string("checkpoints.sqlite")`, `compile(checkpointer=..., store=...)` (`day5_practice/hitl_flow.py` 차용)
+- [x] **P4-6 HITL과 체크포인트**: `human_gate`에서 `interrupt`, `Command(resume={"decision": "approve" | "modify" | "reject"})`, `SqliteSaver.from_conn_string("checkpoints.sqlite")`, `compile(checkpointer=..., store=...)` (`day5_practice/hitl_flow.py` 차용)
   - 완료 확인: 승인 → approved 버전 저장, 거절 → rejected 기록, 수정 → 초안 유지
+  - 진행 메모 (2026-12-10): 확인 통과 (`python -m agents.graph hitl`, LLM 없이 `update_state(as_node="save_draft")`로 human_gate 직전 상태를 만듦). 승인 v1→v2 approved, 수정 v1 draft 유지, 거절 v2 rejected(사유 기록). 멈춘 뒤 그래프를 닫고 다시 열어 재개해도 체크포인트 유지. `open_graph()`가 SqliteSaver + SqliteStore를 함께 열어 `compile(checkpointer, store)`
 - [ ] **P4-7 수정 흐름**: 수정 모드 Supervisor → `SlotPatch` 목록 → `schedule.py` 검증 → 수락 시 버전 저장
   - 완료 확인: "일요일 오후는 실내로 바꿔줘"에 일요일 오후 야외 슬롯만 바뀌는 변경안이 나옴
 
@@ -139,7 +140,7 @@ miniproject/
 - [ ] **P7-2 문서 정리**: `README.md`(설치·실행·시연 방법, 한글), SERVICE.md의 (Claude 제안) 값 중 바뀐 것과 결정 기록 갱신
 - [ ] **P7-3 최종 점검**: CLAUDE.md 규칙 준수(실습 함수 차용, 첫 줄 주석, 한글 주석, `if __name__ == "__main__":`), 생성물·`.env`가 버전 관리에서 빠졌는지 확인
 
-**진행률**: 26 / 42 완료 (P0 5/5 ✅, P1 6/6 ✅, P2 6/6 ✅, P3 4/4 ✅, P4 5/7). 전체 42개 세부 단계 (P0 5 / P1 6 / P2 6 / P3 4 / P4 7 / P5 6 / P6 5 / P7 3)
+**진행률**: 27 / 42 완료 (P0 5/5 ✅, P1 6/6 ✅, P2 6/6 ✅, P3 4/4 ✅, P4 6/7). 전체 42개 세부 단계 (P0 5 / P1 6 / P2 6 / P3 4 / P4 7 / P5 6 / P6 5 / P7 3)
 
 ## 순서와 의존 관계
 - P0 → P1·P2·P3(서로 독립, 병행 가능) → P4 → P5 → P6 → P7
